@@ -1,0 +1,28 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model SalonSettings {
+  id             String   @id @default("default")
+  businessName   String
+  logoUrl        String?
+  faviconUrl     String?
+  primaryColor   String   @default("#2563EB")
+  secondaryColor String   @default("#64748B")
+  address        String?
+  phone          String?
+  brNumber       String?
+  currency       String   @default("LKR")
+  timezone       String   @default("Asia/Colombo")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("salon_settings")
+}

@@ -96,3 +96,27 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## Local branding setup
+
+From the workspace root, copy `.env.example` to `.env` and
+`apps/api/.env.example` to `apps/api/.env` if those files are absent.
+Set a local PostgreSQL password and use its URL-encoded form in
+`DATABASE_URL`. Verify the URL points to your local development database.
+
+```sh
+docker compose up -d --wait postgres
+pnpm --dir apps/api exec prisma generate
+pnpm --dir apps/api exec prisma migrate deploy
+pnpm --dir apps/api exec prisma migrate status
+pnpm --dir apps/api exec prisma db execute --file prisma/dev-seed.sql
+```
+
+Run the seed only against a development database. It inserts the synthetic
+Royal Beauty Salon row if it is missing and preserves existing settings.
+
+Set `API_BASE_URL` in `apps/web/.env.local` using `apps/web/.env.example`
+as a reference. Start `pnpm --dir apps/api start:dev` and
+`pnpm --dir apps/web dev` in separate terminals, then open
+`http://localhost:3000`. The liveness, database readiness, and public branding
+routes are under `http://127.0.0.1:4000/api/v1`.
