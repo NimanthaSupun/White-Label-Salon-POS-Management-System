@@ -2,3 +2,15 @@
 
 Project_Charter_and_Scope_v0.1.md
 https://tsveti.dev/
+
+
+node_modules/
+.next/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+EOF
