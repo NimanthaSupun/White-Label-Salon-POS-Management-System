@@ -134,3 +134,9 @@ PostgreSQL health routes check their own dependencies.
 `RedisService` exposes string reads, writes with a positive TTL in seconds,
 and key invalidation. Cache keys are prefixed with `salon:cache:`.
 Callers should fall back to PostgreSQL when an optional cache read fails.
+
+When Redis is enabled, the public branding endpoint caches the five public
+fields for 60 seconds under `salon:cache:v1:branding`. Missing settings are
+read from PostgreSQL on the next request. The endpoint sends
+`Cache-Control: no-store` for clients. A future settings update endpoint
+should invalidate the branding key after committing its changes.

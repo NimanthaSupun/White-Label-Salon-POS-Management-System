@@ -25,7 +25,7 @@ describe('Public branding (e2e)', () => {
     await app.close();
   });
 
-  it('returns public branding and prevents caching', async () => {
+  it('returns public branding and prevents HTTP caching', async () => {
     const branding = {
       businessName: 'Royal Beauty Salon',
       logoUrl: null,
