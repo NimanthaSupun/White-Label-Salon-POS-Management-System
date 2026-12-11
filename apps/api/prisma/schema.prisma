@@ -11,18 +11,118 @@ datasource db {
 
 model SalonSettings {
   id             String   @id @default("default")
-  businessName   String
+  businessName   String   @db.VarChar(200)
   logoUrl        String?
   faviconUrl     String?
-  primaryColor   String   @default("#2563EB")
-  secondaryColor String   @default("#64748B")
-  address        String?
-  phone          String?
-  brNumber       String?
-  currency       String   @default("LKR")
-  timezone       String   @default("Asia/Colombo")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  primaryColor   String   @default("#2563EB") @db.VarChar(7)
+  secondaryColor String   @default("#64748B") @db.VarChar(7)
+  address        String?  @db.VarChar(500)
+  phone          String?  @db.VarChar(32)
+  brNumber       String?  @db.VarChar(100)
+  currency       String   @default("LKR") @db.VarChar(3)
+  timezone       String   @default("Asia/Colombo") @db.VarChar(64)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
   @@map("salon_settings")
+}
+
+enum SalonRole {
+  OWNER
+  MANAGER
+  RECEPTIONIST
+  STYLIST
+
+  @@map("salon_role")
+}
+
+model User {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String       @unique @db.VarChar(254)
+  passwordHash String
+  role         SalonRole
+  disabledAt   DateTime?    @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime     @default(now()) @updatedAt @db.Timestamptz(3)
+  sessions     Session[]
+  auditEvents  AuditEvent[]
+  staff        Staff?
+
+  @@map("users")
+}
+
+model Session {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash Bytes     @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model AuditEvent {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  occurredAt   DateTime @default(now()) @db.Timestamptz(3)
+  actorUserId  String?  @db.Uuid
+  systemSource String?  @db.VarChar(100)
+  action       String   @db.VarChar(100)
+  targetType   String?  @db.VarChar(80)
+  targetId     String?
+  reason       String?
+  changes      Json?
+  actor        User?    @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([targetType, targetId, occurredAt])
+  @@index([actorUserId, occurredAt])
+  @@map("audit_events")
+}
+
+model StaffGrade {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String    @db.VarChar(100)
+  description String?
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  staff       Staff[]
+
+  @@map("staff_grades")
+}
+
+model Staff {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String?     @unique @map("user_id") @db.Uuid
+  gradeId         String?     @map("grade_id") @db.Uuid
+  employeeCode    String      @map("employee_code") @db.VarChar(40)
+  displayName     String      @map("display_name") @db.VarChar(160)
+  phone           String?     @db.VarChar(32)
+  hiredOn         DateTime?   @map("hired_on") @db.Date
+  canTakeBookings Boolean     @default(false) @map("can_take_bookings")
+  archivedAt      DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user            User?       @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  grade           StaffGrade? @relation(fields: [gradeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([gradeId], map: "staff_grade_idx")
+  @@map("staff")
+}
+
+model Customer {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  displayName     String    @map("display_name") @db.VarChar(160)
+  phone           String?   @db.VarChar(32)
+  normalizedPhone String?   @map("normalized_phone") @db.VarChar(24)
+  email           String?   @db.VarChar(254)
+  archivedAt      DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([normalizedPhone], map: "customers_phone_idx")
+  @@map("customers")
 }
