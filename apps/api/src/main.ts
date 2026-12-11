@@ -1,6 +1,7 @@
-import 'dotenv/config';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import type { ApiEnvironment } from './config/environment';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -13,11 +14,17 @@ async function bootstrap() {
     credentials: true,
   });
 
-  const port = Number(process.env.API_PORT ?? 4000);
+  const config = app.get<ConfigService<ApiEnvironment, true>>(ConfigService);
+  const port = config.get('API_PORT', { infer: true });
 
   await app.listen(port, '127.0.0.1');
 
   console.log(`API running at http://localhost:${port}/api/v1`);
 }
 
-void bootstrap();
+void bootstrap().catch((error: unknown) => {
+  console.error(
+    error instanceof Error ? error.message : 'Could not start the API',
+  );
+  process.exitCode = 1;
+});

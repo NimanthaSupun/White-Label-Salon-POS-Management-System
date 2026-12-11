@@ -1,12 +1,24 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { validateEnvironment } from './config/environment';
 import { DatabaseHealthController } from './database/database-health.controller';
 import { PrismaModule } from './database/prisma.module';
 import { SalonSettingsModule } from './modules/salon-settings/salon-settings.module';
+import { RedisModule } from './redis/redis.module';
 
 @Module({
-  imports: [PrismaModule, SalonSettingsModule],
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      skipProcessEnv: true,
+      validate: validateEnvironment,
+    }),
+    PrismaModule,
+    RedisModule,
+    SalonSettingsModule,
+  ],
   controllers: [AppController, DatabaseHealthController],
   providers: [AppService],
 })

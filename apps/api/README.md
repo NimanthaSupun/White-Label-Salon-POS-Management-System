@@ -120,3 +120,17 @@ as a reference. Start `pnpm --dir apps/api start:dev` and
 `pnpm --dir apps/web dev` in separate terminals, then open
 `http://localhost:3000`. The liveness, database readiness, and public branding
 routes are under `http://127.0.0.1:4000/api/v1`.
+
+## Optional Redis cache
+
+For local use, start the Compose Redis service and set
+`REDIS_URL=redis://127.0.0.1:6379` in `apps/api/.env`.
+
+`GET /api/v1/health/redis` returns `200` with `redis: connected` when Redis
+responds and `200` with `redis: disabled` when the URL is unset. A configured
+Redis service that cannot respond returns a sanitized `503`. The liveness and
+PostgreSQL health routes check their own dependencies.
+
+`RedisService` exposes string reads, writes with a positive TTL in seconds,
+and key invalidation. Cache keys are prefixed with `salon:cache:`.
+Callers should fall back to PostgreSQL when an optional cache read fails.
