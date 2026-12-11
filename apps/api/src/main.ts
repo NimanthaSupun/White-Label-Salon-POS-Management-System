@@ -9,12 +9,12 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1');
   app.enableShutdownHooks();
 
+  const config = app.get<ConfigService<ApiEnvironment, true>>(ConfigService);
   app.enableCors({
-    origin: 'http://localhost:3000',
+    origin: config.get('APP_ORIGIN', { infer: true }),
     credentials: true,
   });
 
-  const config = app.get<ConfigService<ApiEnvironment, true>>(ConfigService);
   const port = config.get('API_PORT', { infer: true });
 
   await app.listen(port, '127.0.0.1');

@@ -1,6 +1,7 @@
 export interface ApiEnvironment {
   DATABASE_URL: string;
   API_PORT: number;
+  APP_ORIGIN: string;
   REDIS_URL?: string;
 }
 
@@ -49,5 +50,28 @@ export function validateEnvironment(
     throw new Error('REDIS_URL must be a Redis URL when set');
   }
 
-  return { DATABASE_URL: databaseUrl, API_PORT: port, REDIS_URL: redisUrl };
+  const rawOrigin =
+    env.APP_ORIGIN ??
+    (env.NODE_ENV === 'production' ? '' : 'http://localhost:3000');
+  const origin = typeof rawOrigin === 'string' ? URL.parse(rawOrigin) : null;
+  const allowLocalHttp =
+    env.NODE_ENV !== 'production' &&
+    origin?.protocol === 'http:' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+  if (
+    !origin ||
+    (rawOrigin !== origin.origin && rawOrigin !== origin.origin + '/') ||
+    (origin.protocol !== 'https:' && !allowLocalHttp)
+  ) {
+    throw new Error(
+      'APP_ORIGIN must be an HTTPS origin or a local HTTP development origin',
+    );
+  }
+
+  return {
+    DATABASE_URL: databaseUrl,
+    API_PORT: port,
+    APP_ORIGIN: origin.origin,
+    REDIS_URL: redisUrl,
+  };
 }

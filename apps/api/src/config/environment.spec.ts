@@ -7,6 +7,7 @@ describe('validateEnvironment', () => {
     expect(validateEnvironment({ DATABASE_URL: databaseUrl })).toEqual({
       DATABASE_URL: databaseUrl,
       API_PORT: 4000,
+      APP_ORIGIN: 'http://localhost:3000',
       REDIS_URL: undefined,
     });
   });
@@ -21,6 +22,7 @@ describe('validateEnvironment', () => {
     ).toEqual({
       DATABASE_URL: databaseUrl,
       API_PORT: 4100,
+      APP_ORIGIN: 'http://localhost:3000',
       REDIS_URL: 'rediss://redis.example.test:6379/0',
     });
   });
@@ -57,5 +59,28 @@ describe('validateEnvironment', () => {
         REDIS_URL: 'https://user:secret-fixture@redis.example.test',
       }),
     ).toThrow(/^REDIS_URL must be a Redis URL when set$/);
+  });
+
+  it('accepts an HTTPS production origin', () => {
+    const config = validateEnvironment({
+      DATABASE_URL: databaseUrl,
+      NODE_ENV: 'production',
+      APP_ORIGIN: 'https://salon.example.test/',
+    });
+    expect(config.APP_ORIGIN).toBe('https://salon.example.test');
+  });
+
+  it.each([
+    undefined,
+    'http://localhost:3000',
+    'https://salon.example.test/somewhere',
+  ])('rejects an invalid production origin (%s)', (origin) => {
+    expect(() =>
+      validateEnvironment({
+        DATABASE_URL: databaseUrl,
+        NODE_ENV: 'production',
+        APP_ORIGIN: origin,
+      }),
+    ).toThrow('APP_ORIGIN must be an HTTPS origin');
   });
 });

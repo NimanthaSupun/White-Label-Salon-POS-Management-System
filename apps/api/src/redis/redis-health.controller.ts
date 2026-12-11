@@ -4,6 +4,7 @@ import {
   Header,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { Public } from '../auth/access';
 import { RedisService } from './redis.service';
 
 @Controller('health/redis')
@@ -11,6 +12,7 @@ export class RedisHealthController {
   constructor(private readonly redis: RedisService) {}
 
   @Get()
+  @Public()
   @Header('Cache-Control', 'no-store')
   async getHealth() {
     if (!this.redis.enabled) {

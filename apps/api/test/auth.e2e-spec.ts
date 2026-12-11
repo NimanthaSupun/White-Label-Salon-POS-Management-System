@@ -1,0 +1,174 @@
+import {
+  Controller,
+  Get,
+  INestApplication,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { AppModule } from '../src/app.module';
+import { RequireCapability } from '../src/auth/access';
+import { AuthService } from '../src/auth/auth.service';
+import { csrfTokenFor } from '../src/auth/session-token';
+import { SalonRole } from '../src/generated/prisma/client';
+
+@Controller('test-access')
+class TestAccessController {
+  @Get('owner-settings')
+  @RequireCapability('settings:write')
+  ownerSettings() {
+    return { ok: true };
+  }
+
+  @Get('missing-capability')
+  missingCapability() {
+    return { ok: true };
+  }
+}
+
+describe('Authentication (e2e)', () => {
+  const origin = 'http://localhost:3000';
+  const token = 't'.repeat(43);
+  const cookie = `salon_session=${token}`;
+  const csrfToken = csrfTokenFor(token);
+  const user = {
+    id: 'owner-1',
+    email: 'owner@example.test',
+    role: SalonRole.OWNER,
+  };
+  const expiresAt = new Date('2026-12-12T00:00:00.000Z');
+  const session = { id: 'session-1', user, expiresAt };
+  const auth = {
+    login: jest.fn(),
+    findActiveSession: jest.fn(),
+    logout: jest.fn(),
+  };
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+      controllers: [TestAccessController],
+    })
+      .overrideProvider(AuthService)
+      .useValue(auth)
+      .compile();
+    app = module.createNestApplication();
+    app.setGlobalPrefix('api/v1');
+    await app.init();
+  });
+
+  beforeEach(() => {
+    auth.login.mockReset();
+    auth.findActiveSession.mockReset().mockResolvedValue(session);
+    auth.logout.mockReset().mockResolvedValue(undefined);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('sets an HttpOnly session cookie and returns a separate CSRF token', async () => {
+    auth.login.mockResolvedValue({ user, token, expiresAt });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('Origin', origin)
+      .send({ email: ' OWNER@example.test ', password: 'synthetic fixture' })
+      .expect('Cache-Control', 'no-store')
+      .expect('Set-Cookie', /salon_session=.*; HttpOnly; SameSite=Lax/)
+      .expect(200, { user, expiresAt: expiresAt.toISOString(), csrfToken });
+    expect(auth.login).toHaveBeenCalledWith(
+      user.email,
+      'synthetic fixture',
+      null,
+    );
+  });
+
+  it('rejects login requests from a different origin before checking credentials', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('Origin', 'https://other.example.test')
+      .send({ email: user.email, password: 'synthetic fixture' })
+      .expect(403);
+    expect(auth.login).not.toHaveBeenCalled();
+  });
+
+  it('serves the account only with a valid session cookie', async () => {
+    await request(app.getHttpServer()).get('/api/v1/auth/me').expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Cookie', cookie)
+      .expect(200, { user, csrfToken, expiresAt: expiresAt.toISOString() });
+
+    auth.findActiveSession.mockResolvedValue(null);
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Cookie', cookie)
+      .expect(401);
+  });
+
+  it('requires the session CSRF token for logout and clears the cookie on success', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .expect(403);
+    expect(auth.logout).not.toHaveBeenCalled();
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', csrfToken)
+      .expect('Set-Cookie', /salon_session=;/)
+      .expect(204);
+    expect(auth.logout).toHaveBeenCalledWith(session.id, user.id);
+  });
+
+  it('requires an explicit capability and allows the owner capability', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/test-access/owner-settings')
+      .set('Cookie', cookie)
+      .expect(200);
+    await request(app.getHttpServer())
+      .get('/api/v1/test-access/missing-capability')
+      .set('Cookie', cookie)
+      .expect(403);
+  });
+
+  it.each([SalonRole.MANAGER, SalonRole.RECEPTIONIST, SalonRole.STYLIST])(
+    'denies the owner capability to %s',
+    async (role) => {
+      auth.findActiveSession.mockResolvedValue({
+        ...session,
+        user: { ...user, role },
+      });
+      await request(app.getHttpServer())
+        .get('/api/v1/test-access/owner-settings')
+        .set('Cookie', cookie)
+        .expect(403);
+    },
+  );
+
+  it('rate limits repeated login attempts against the same normalized account', async () => {
+    auth.login.mockRejectedValue(
+      new UnauthorizedException('Invalid email or password'),
+    );
+    for (let attempt = 0; attempt < 11; attempt++) {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .set('Origin', origin)
+        .send({
+          email:
+            attempt % 2 === 0
+              ? 'Limited@example.test'
+              : ' limited@example.test ',
+          password: 'synthetic fixture',
+        })
+        .expect(attempt < 10 ? 401 : 429);
+    }
+    expect(auth.login).toHaveBeenCalledTimes(10);
+  });
+});

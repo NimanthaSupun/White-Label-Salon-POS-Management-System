@@ -140,3 +140,39 @@ fields for 60 seconds under `salon:cache:v1:branding`. Missing settings are
 read from PostgreSQL on the next request. The endpoint sends
 `Cache-Control: no-store` for clients. A future settings update endpoint
 should invalidate the branding key after committing its changes.
+
+## Owner setup and sessions
+
+Apply the existing migrations and build the API before creating the first owner.
+From the workspace root, enter your chosen password through a masked Bash prompt.
+The password must have at least 15 characters.
+
+```sh
+pnpm --dir apps/api build
+bash -c '
+  read -r -s -p "Owner password: " salon_owner_password || exit 1
+  printf "\n"
+  printf "%s\n" "$salon_owner_password" |
+    pnpm --dir apps/api run owner:bootstrap owner@example.com
+'
+```
+
+Replace `owner@example.com` with the owner's email. Bootstrap creates one owner
+and records an audit event. A subsequent bootstrap is rejected if an owner
+already exists. Password recovery is a separate workflow.
+
+`APP_ORIGIN` defaults to `http://localhost:3000` for development. Set it to
+the exact HTTPS frontend origin in production. When developing across two
+ports, use the same host name for the browser and API.
+
+| Endpoint under `/api/v1` | Behavior |
+|---|---|
+| `POST /auth/login` | Accepts JSON containing `email` and `password` with the configured `Origin`. Sets an HttpOnly cookie and returns the account, expiry, and CSRF token. |
+| `GET /auth/me` | Returns the current account and CSRF token for a valid session cookie. |
+| `POST /auth/logout` | Requires the cookie, configured `Origin`, and `X-CSRF-Token`. Revokes the session and clears the cookie. |
+
+Sessions expire after eight hours. Login limits are maintained in the API
+process and apply by installation, request source, and normalized account.
+For deployment, use a restricted PostgreSQL runtime role and an HTTPS reverse
+proxy. Apply role capabilities and record-ownership checks as business routes
+are added.
