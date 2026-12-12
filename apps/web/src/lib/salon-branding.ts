@@ -1,4 +1,7 @@
 import "server-only";
+import { cache } from "react";
+import { connection } from "next/server";
+import { salonApiUrl } from "./salon-api";
 
 type BrandingResult =
   | { status: "ready"; name: string; primary: string; secondary: string }
@@ -7,15 +10,9 @@ type BrandingResult =
 const hexColor = /^#[0-9a-f]{6}$/i;
 
 export async function getSalonBranding(): Promise<BrandingResult> {
-  const baseUrl = process.env.API_BASE_URL?.trim();
-  if (!baseUrl) return { status: "setup" };
-
+  const url = salonApiUrl("salon/settings");
+  if (!url) return { status: "setup" };
   try {
-    const url = new URL(`${baseUrl.replace(/\/+$/, "")}/salon/settings`);
-    if (!["http:", "https:"].includes(url.protocol)) {
-      return { status: "setup" };
-    }
-
     const response = await fetch(url, {
       cache: "no-store",
       redirect: "error",
@@ -47,9 +44,16 @@ export async function getSalonBranding(): Promise<BrandingResult> {
       status: "ready",
       name: data.businessName.trim(),
       primary: hexColor.test(data.primaryColor) ? data.primaryColor : "#2563EB",
-      secondary: hexColor.test(data.secondaryColor) ? data.secondaryColor : "#64748B",
+      secondary: hexColor.test(data.secondaryColor)
+        ? data.secondaryColor
+        : "#64748B",
     };
   } catch {
     return { status: "unavailable" };
   }
 }
+
+export const readSalonBranding = cache(async () => {
+  await connection();
+  return getSalonBranding();
+});

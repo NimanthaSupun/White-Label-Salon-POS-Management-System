@@ -1,0 +1,136 @@
+import "server-only";
+import { cookies, headers } from "next/headers";
+import { salonApiUrl } from "@/lib/salon-api";
+
+const localCookie = "salon_session";
+const secureCookie = "__Host-salon_session";
+const opaqueValue = /^[A-Za-z0-9_-]{43}$/;
+
+type SessionRequest = {
+  origin: string | null;
+  cookie: string;
+};
+
+type SessionResult =
+  | { status: "anonymous" }
+  | { status: "expired" }
+  | { status: "unavailable" }
+  | { status: "ready"; email: string; csrfToken: string };
+
+export async function readSessionRequest(): Promise<SessionRequest> {
+  const request = await headers();
+  const rawOrigin = request.get("origin");
+  const origin = rawOrigin && URL.parse(rawOrigin);
+  const cookie = (request.get("cookie") ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter(
+      (part) =>
+        part.startsWith(`${secureCookie}=`) ||
+        part.startsWith(`${localCookie}=`),
+    )
+    .join("; ");
+  return {
+    origin:
+      origin &&
+      origin.origin === rawOrigin &&
+      (origin.protocol === "http:" || origin.protocol === "https:")
+        ? rawOrigin
+        : null,
+    cookie,
+  };
+}
+
+export async function authRequest(
+  path: "login" | "me" | "logout",
+  session: SessionRequest,
+  { body, csrfToken }: { body?: string; csrfToken?: string } = {},
+) {
+  const url = salonApiUrl(`auth/${path}`);
+  if (!url || (path !== "me" && !session.origin)) return null;
+
+  const requestHeaders = new Headers();
+  if (session.cookie) requestHeaders.set("cookie", session.cookie);
+  if (session.origin) requestHeaders.set("origin", session.origin);
+  if (body !== undefined)
+    requestHeaders.set("content-type", "application/json");
+  if (csrfToken) requestHeaders.set("x-csrf-token", csrfToken);
+
+  try {
+    return await fetch(url, {
+      method: path === "me" ? "GET" : "POST",
+      headers: requestHeaders,
+      body,
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function getStaffSession(
+  request?: SessionRequest,
+): Promise<SessionResult> {
+  const session = request ?? (await readSessionRequest());
+  if (!session.cookie) return { status: "anonymous" };
+
+  const response = await authRequest("me", session);
+  if (response?.status === 401 || response?.status === 403)
+    return { status: "expired" };
+  if (!response?.ok) return { status: "unavailable" };
+
+  try {
+    const data = await response.json();
+    if (
+      typeof data?.user?.email === "string" &&
+      typeof data?.csrfToken === "string" &&
+      opaqueValue.test(data.csrfToken)
+    ) {
+      return {
+        status: "ready",
+        email: data.user.email,
+        csrfToken: data.csrfToken,
+      };
+    }
+  } catch {
+    return { status: "unavailable" };
+  }
+  return { status: "unavailable" };
+}
+
+function cookieOptions(origin: string) {
+  const secure = new URL(origin).protocol === "https:";
+  return {
+    name: secure ? secureCookie : localCookie,
+    secure,
+    httpOnly: true,
+    sameSite: "lax" as const,
+    path: "/",
+  };
+}
+
+export async function saveSessionCookie(response: Response, origin: string) {
+  const options = cookieOptions(origin);
+  const issued = response.headers
+    .getSetCookie()
+    .filter((cookie) => cookie.startsWith(`${options.name}=`));
+  if (issued.length !== 1) return false;
+
+  const [pair, ...attributes] = issued[0].split(";");
+  const token = pair.slice(options.name.length + 1);
+  const rawExpiry = attributes
+    .map((value) => value.trim())
+    .find((value) => value.toLowerCase().startsWith("expires="));
+  const expires = new Date(rawExpiry?.slice("expires=".length) ?? "");
+  if (!opaqueValue.test(token) || !(expires.getTime() > Date.now()))
+    return false;
+
+  (await cookies()).set({ ...options, value: token, expires });
+  return true;
+}
+
+export async function clearSessionCookie(origin: string) {
+  (await cookies()).set({ ...cookieOptions(origin), value: "", maxAge: 0 });
+}

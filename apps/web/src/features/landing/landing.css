@@ -125,8 +125,12 @@
   flex-shrink: 0;
   border: 1px solid currentColor;
   border-radius: 50%;
-  font-size: 23px;
-  font-weight: 400;
+  background: var(--paper);
+}
+.salon-landing .mark img {
+  width: 21px;
+  height: 21px;
+  object-fit: contain;
 }
 .salon-landing .navlinks {
   display: flex;

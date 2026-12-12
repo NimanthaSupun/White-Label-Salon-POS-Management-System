@@ -12,8 +12,17 @@ export class PrismaService implements OnModuleDestroy {
 
   get client(): PrismaClient {
     if (!this.prisma) {
+      const connection = new URL(
+        this.config.get('DATABASE_URL', { infer: true }),
+      );
+      const options = connection.searchParams.get('options');
+      // Keep DateTime values in UTC for this pool, including on salon-local databases.
+      connection.searchParams.set(
+        'options',
+        [options, '-c TimeZone=UTC'].filter(Boolean).join(' '),
+      );
       const adapter = new PrismaPg({
-        connectionString: this.config.get('DATABASE_URL', { infer: true }),
+        connectionString: connection.toString(),
         connectionTimeoutMillis: 3000,
         statement_timeout: 3000,
       });

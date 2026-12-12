@@ -1,34 +1,7 @@
-import { cache, Suspense } from "react";
-import { connection } from "next/server";
-import { getSalonBranding } from "@/lib/salon-branding";
-
-const readBranding = cache(async () => {
-  await connection();
-  return getSalonBranding();
-});
-
-async function ConfiguredName() {
-  const branding = await readBranding();
-  return branding.status === "ready" ? branding.name : "Salon POS";
-}
-
-export function LandingWordmark() {
-  return (
-    <a href="#top" className="logo">
-      <span className="mark" aria-hidden="true">
-        ✳
-      </span>
-      <span className="logo-name">
-        <Suspense fallback="Salon POS">
-          <ConfiguredName />
-        </Suspense>
-      </span>
-    </a>
-  );
-}
+import { readSalonBranding } from "@/lib/salon-branding";
 
 export async function LandingBrandTheme() {
-  const branding = await readBranding();
+  const branding = await readSalonBranding();
   if (branding.status !== "ready") return null;
 
   // The server helper only returns validated hex colors.
@@ -38,7 +11,7 @@ export async function LandingBrandTheme() {
 }
 
 export async function LandingBrandStatus() {
-  const branding = await readBranding();
+  const branding = await readSalonBranding();
   if (branding.status === "ready") return null;
 
   return branding.status === "setup" ? (

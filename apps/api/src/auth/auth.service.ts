@@ -133,15 +133,17 @@ export class AuthService {
 
   async findActiveSession(token: string) {
     try {
-      return await this.prisma.client.session.findFirst({
+      const session = await this.prisma.client.session.findFirst({
         where: {
           tokenHash: sessionHash(token),
           revokedAt: null,
-          expiresAt: { gt: new Date() },
           user: { disabledAt: null },
         },
         select: { id: true, expiresAt: true, user: { select: publicUser } },
       });
+      // Compare the decoded timestamp as an instant. The adapter's Date
+      // predicate can compare in the PostgreSQL connection's local timezone.
+      return session && session.expiresAt.getTime() > Date.now() ? session : null;
     } catch {
       throw new ServiceUnavailableException('Authentication is unavailable');
     }

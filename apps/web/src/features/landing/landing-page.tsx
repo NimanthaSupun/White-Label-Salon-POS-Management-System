@@ -1,10 +1,11 @@
 import Image, { getImageProps } from "next/image";
+import Link from "next/link";
 import { Fragment, Suspense } from "react";
+import { SalonWordmark } from "@/components/salon-wordmark";
 import { features, statement, workflow } from "./content";
 import {
   LandingBrandStatus,
   LandingBrandTheme,
-  LandingWordmark,
 } from "./landing-brand";
 import { LandingMotion } from "./landing-motion";
 import "./landing.css";
@@ -49,14 +50,14 @@ function Hero() {
         </picture>
       </div>
       <nav className="nav" aria-label="Main navigation">
-        <LandingWordmark />
+        <SalonWordmark href="#top" className="logo" />
         <div className="navlinks">
           <a href="#purpose">Our approach</a>
           <a href="#features">Workspace</a>
           <a href="#workflow">Daily workflow</a>
-          <a className="pill" href="#access">
+          <Link className="pill" href="/login" prefetch={false}>
             Staff access <b aria-hidden="true">↗</b>
-          </a>
+          </Link>
         </div>
       </nav>
       <div className="hero-copy">
@@ -247,9 +248,8 @@ export function LandingPage() {
           <div className="closing-footer">
             <div>
               <p>
-                This is a motion preview for the Salon POS application. Staff
-                access currently opens this section. Staff will be able to sign
-                in here once the frontend sign-in page is connected.
+                This page previews the planned Salon POS workspace. Staff can
+                use the Staff access link to sign in with their salon account.
               </p>
               <Suspense fallback={null}>
                 <LandingBrandStatus />
