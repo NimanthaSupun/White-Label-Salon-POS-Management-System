@@ -1,0 +1,715 @@
+.salon-landing {
+  --paper: #f2efe9;
+  --ink: #182820;
+  --rail-accent: #365b45;
+  --focus: #c99556;
+  --gutter: clamp(13px, 2vw, 30px);
+  --radius: 19px;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  color-scheme: light;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 16px;
+  line-height: normal;
+  overflow-x: clip;
+}
+.salon-landing a {
+  color: inherit;
+  text-decoration: none;
+}
+.salon-landing button {
+  font: inherit;
+  cursor: pointer;
+}
+.salon-landing button:focus-visible,
+.salon-landing a:focus-visible,
+.salon-landing [tabindex]:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+.salon-landing p {
+  margin-block: 1em;
+  line-height: 1.55;
+}
+.salon-landing h2 {
+  margin-block: 0.83em;
+}
+.salon-landing .skip-link {
+  position: fixed;
+  z-index: 5;
+  inset: 12px auto auto 12px;
+  padding: 12px 17px;
+  border-radius: 8px;
+  background: white;
+  color: var(--ink);
+  transform: translateY(calc(-100% - 20px));
+}
+.salon-landing .skip-link:focus {
+  transform: none;
+}
+.salon-landing img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.salon-landing .frame {
+  margin: var(--gutter);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.salon-landing .eyebrow {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-weight: 600;
+}
+.salon-landing .hero {
+  --hero-height: max(660px, calc(100svh - 2 * var(--gutter)));
+  min-height: var(--hero-height);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+  background: #183328;
+}
+.salon-landing .hero-visual,
+.salon-landing .hero-visual img,
+.salon-landing .hero-visual::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.salon-landing .hero-visual {
+  z-index: -1;
+  overflow: hidden;
+}
+.salon-landing .hero-visual::after {
+  content: "";
+  background:
+    linear-gradient(90deg, #101b13bc 0%, #14241b60 56%, #17261d0a 100%),
+    linear-gradient(0deg, #101b1490, transparent 43%);
+}
+.salon-landing .hero-visual img {
+  object-position: center 56%;
+}
+.salon-landing .nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 30px clamp(22px, 4vw, 64px);
+  gap: 20px;
+}
+.salon-landing .logo {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.salon-landing .logo-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.salon-landing .mark {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 23px;
+  font-weight: 400;
+}
+.salon-landing .navlinks {
+  display: flex;
+  gap: 26px;
+  align-items: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.salon-landing .navlinks a {
+  white-space: nowrap;
+}
+.salon-landing .pill {
+  display: inline-flex;
+  gap: 20px;
+  align-items: center;
+  border: 0;
+  background: white;
+  color: var(--ink);
+  padding: 12px 16px 12px 20px;
+  border-radius: 100px;
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background 0.3s,
+    color 0.3s;
+}
+.salon-landing .pill b {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: white;
+  transition: transform 0.3s;
+}
+.salon-landing .pill:hover {
+  background: #d8e5d9;
+}
+.salon-landing .pill:hover b {
+  transform: rotate(35deg);
+}
+.salon-landing .hero-copy {
+  margin-top: auto;
+  padding: 26px clamp(24px, 5vw, 80px) calc(var(--hero-height) * 0.08);
+}
+.salon-landing .hero-copy h1 {
+  font-size: clamp(63px, 8.8vw, 148px);
+  font-weight: 500;
+  letter-spacing: -0.075em;
+  line-height: 0.9;
+  margin: 20px 0 24px;
+  max-width: 1100px;
+}
+.salon-landing .hero-copy .hero-eyebrow {
+  margin: 0;
+}
+.salon-landing .line {
+  display: block;
+  overflow: hidden;
+  padding: 0 0 0.1em;
+}
+.salon-landing .line > span {
+  display: block;
+}
+.salon-landing .hero-bottom {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 30px;
+}
+.salon-landing .hero-bottom p {
+  max-width: 450px;
+  font-size: clamp(15px, 1.4vw, 19px);
+  margin: 0 0 23px;
+}
+.salon-landing .hero-index {
+  align-self: end;
+  text-align: right;
+  font-size: 12px;
+  letter-spacing: 0.15em;
+}
+.salon-landing .hero-index span {
+  display: block;
+  font-size: 35px;
+  letter-spacing: -0.05em;
+  margin-top: 9px;
+}
+.salon-landing .hero[data-playing] .hero-visual {
+  animation: salon-unveil 1.35s cubic-bezier(0.2, 0.65, 0.2, 1) both;
+}
+.salon-landing .hero[data-playing] .hero-visual img {
+  animation: salon-settle 1.6s cubic-bezier(0.2, 0.65, 0.2, 1) both;
+}
+.salon-landing .hero[data-playing] h1 .line span {
+  animation: salon-line-in 0.9s 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.salon-landing .hero[data-playing] h1 .line:nth-child(2) span {
+  animation-delay: 0.59s;
+}
+@keyframes salon-unveil {
+  from {
+    clip-path: inset(90% 6% 5% 6% round 80px);
+  }
+  to {
+    clip-path: inset(0% round 19px);
+  }
+}
+@keyframes salon-settle {
+  from {
+    transform: scale(1.15);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes salon-line-in {
+  from {
+    transform: translateY(105%);
+    opacity: 0.2;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.salon-landing .manifesto {
+  background: #1b2c23;
+  color: #f5f1e8;
+  padding: clamp(28px, 4vw, 65px);
+  min-height: 680px;
+}
+.salon-landing .section-label {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #ffffff40;
+  padding-bottom: 19px;
+  gap: 20px;
+}
+.salon-landing .manifesto h2 {
+  font-size: clamp(40px, 5.8vw, 91px);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: -0.065em;
+  max-width: 1250px;
+  margin: 65px 0 75px;
+}
+.salon-landing .manifesto h2 span {
+  display: inline-block;
+  transition: opacity 0.15s;
+  opacity: 1;
+}
+.salon-landing .manifesto-bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8%;
+  align-items: center;
+}
+.salon-landing .detail {
+  position: relative;
+  height: clamp(220px, 25vw, 360px);
+  overflow: hidden;
+  border-radius: 50% 50% 15px 15px;
+  max-width: 520px;
+}
+.salon-landing .manifesto-bottom p {
+  max-width: 460px;
+  font-size: clamp(18px, 2vw, 28px);
+  letter-spacing: -0.025em;
+}
+.salon-landing .gallery {
+  margin: 0 var(--gutter);
+  position: relative;
+}
+.salon-landing .sticky-gallery {
+  position: relative;
+  overflow: clip;
+  border-radius: var(--radius);
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+.salon-landing .gallery-label {
+  display: flex;
+  justify-content: space-between;
+  padding: 24px 32px;
+  border-bottom: 1px solid #d9ddd7;
+  align-items: center;
+  gap: 16px;
+}
+.salon-landing .progress {
+  display: none;
+  height: 2px;
+  width: 140px;
+  background: #e2e5de;
+  overflow: hidden;
+}
+.salon-landing .progress i {
+  display: block;
+  height: 100%;
+  background: var(--rail-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.salon-landing .rail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  position: relative;
+}
+.salon-landing .intro {
+  padding: 50px 35px;
+  background: #e7e6dc;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.salon-landing .intro h2 {
+  font-size: clamp(42px, 5vw, 78px);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: -0.07em;
+  max-width: 390px;
+}
+.salon-landing .intro p {
+  max-width: 320px;
+  font-size: 18px;
+}
+.salon-landing .feature {
+  position: relative;
+  isolation: isolate;
+  border-right: 1px solid #d7d9d2;
+  padding: clamp(25px, 3vw, 50px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: color 0.5s;
+  background: #fcfbf7;
+}
+.salon-landing .rail > article {
+  min-width: 0;
+  min-height: 350px;
+}
+@media (min-width: 768px) and (min-height: 620px) and (prefers-reduced-motion: no-preference) {
+  .salon-landing[data-gallery-motion] .gallery {
+    height: var(--gallery-height, auto);
+  }
+  .salon-landing[data-gallery-motion] .sticky-gallery {
+    position: sticky;
+    top: var(--gutter);
+    height: calc(100svh - 2 * var(--gutter));
+    min-height: 550px;
+  }
+  .salon-landing[data-gallery-motion] .progress {
+    display: block;
+  }
+  .salon-landing[data-gallery-motion] .rail {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    width: max-content;
+  }
+  .salon-landing[data-gallery-motion] .rail > article {
+    flex-shrink: 0;
+  }
+  .salon-landing[data-gallery-motion] .intro {
+    width: clamp(350px, 36vw, 530px);
+  }
+  .salon-landing[data-gallery-motion] .feature {
+    width: clamp(350px, 41vw, 620px);
+  }
+}
+.salon-landing .feature .photo {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 0.55s;
+  overflow: hidden;
+}
+.salon-landing .feature .photo img {
+  transform: scale(1);
+  transition: transform 1s cubic-bezier(0.2, 0.65, 0.2, 1);
+}
+.salon-landing .feature .photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #07190cdd, #07190c33 75%);
+}
+.salon-landing .feature:hover,
+.salon-landing .feature:focus {
+  color: white;
+}
+.salon-landing .feature:hover .photo,
+.salon-landing .feature:focus .photo {
+  opacity: 1;
+}
+.salon-landing .feature:focus-visible {
+  outline-offset: -5px;
+}
+.salon-landing .feature:hover img,
+.salon-landing .feature:focus img {
+  transform: scale(1.13);
+}
+.salon-landing .num {
+  font-size: clamp(95px, 13vw, 190px);
+  font-weight: 400;
+  letter-spacing: -0.09em;
+  line-height: 0.85;
+}
+.salon-landing .feature h3 {
+  font-weight: 500;
+  font-size: clamp(31px, 3.4vw, 53px);
+  letter-spacing: -0.055em;
+  margin: 12px 0;
+}
+.salon-landing .feature p {
+  font-size: 16px;
+  max-width: 320px;
+}
+.salon-landing .feature-tag {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-top: 1px solid currentColor;
+  padding-top: 18px;
+  margin-top: 22px;
+}
+.salon-landing .arrow {
+  font-size: 28px;
+}
+.salon-landing .workflow {
+  margin: var(--gutter);
+  position: relative;
+}
+.salon-landing .workflow-sticky {
+  position: relative;
+  min-height: 560px;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(25px, 4vw, 65px);
+}
+.salon-landing .workflow-picture {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #42614b;
+}
+.salon-landing .workflow-picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #0a1e1466;
+}
+.salon-landing .workflow-title {
+  max-width: 680px;
+  color: white;
+}
+.salon-landing .workflow-title h2 {
+  font-weight: 400;
+  letter-spacing: -0.06em;
+  font-size: clamp(42px, 6vw, 91px);
+  line-height: 0.97;
+  margin: 18px 0;
+}
+.salon-landing .steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+.salon-landing .step {
+  background: #f7f4eedf;
+  backdrop-filter: blur(12px);
+  color: #1b3024;
+  padding: 25px;
+  border-radius: 13px;
+  min-height: 140px;
+}
+.salon-landing .step h3 {
+  margin: 12px 0;
+  font-weight: 500;
+  font-size: 22px;
+}
+.salon-landing .step p {
+  font-size: 14px;
+  margin: 0;
+}
+@media (min-width: 768px) and (min-height: 620px) and (prefers-reduced-motion: no-preference) {
+  .salon-landing[data-workflow-motion] .workflow {
+    height: 200vh;
+  }
+  .salon-landing[data-workflow-motion] .workflow-sticky {
+    position: sticky;
+    top: var(--gutter);
+    height: calc(100svh - 2 * var(--gutter));
+  }
+  .salon-landing[data-workflow-motion] .workflow-picture {
+    clip-path: inset(var(--workflow-inset, 31% 38%) round 22px);
+  }
+  .salon-landing[data-workflow-motion] .workflow-title {
+    color: var(--workflow-title, var(--ink));
+  }
+  .salon-landing[data-workflow-motion] .step {
+    opacity: var(--step-opacity, 0);
+    transform: translateY(var(--step-shift, 36px));
+  }
+}
+.salon-landing .closing {
+  background: #253c2e;
+  color: #fff;
+  padding: clamp(30px, 5vw, 80px);
+  min-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.salon-landing .closing h2 {
+  font-size: clamp(43px, 8vw, 126px);
+  font-weight: 400;
+  letter-spacing: -0.075em;
+  line-height: 0.93;
+  max-width: 1000px;
+}
+.salon-landing .closing-footer {
+  display: flex;
+  gap: 20px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.salon-landing .closing-footer p {
+  font-size: 13px;
+  max-width: 490px;
+  color: #d5e2d7;
+}
+.salon-landing .replay {
+  background: none;
+  color: white;
+  border: 1px solid #ffffff66;
+  border-radius: 100px;
+  padding: 14px 22px;
+}
+.salon-landing .replay:hover {
+  background: #fff;
+  color: #203a2b;
+}
+.salon-landing .replay[hidden] {
+  display: none;
+}
+.salon-landing .brand-status {
+  margin: 4px 0 0;
+}
+.salon-landing .brand-status button {
+  color: white;
+  text-decoration: underline;
+  min-height: 44px;
+}
+.salon-landing .demo-note {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+}
+@media (max-width: 767px) {
+  .salon-landing .hero {
+    --hero-height: max(690px, calc(100svh - 2 * var(--gutter)));
+  }
+  .salon-landing .hero-visual img {
+    object-position: 52% center;
+  }
+  .salon-landing .hero-copy h1 {
+    font-size: clamp(52px, 11vw, 84px);
+  }
+  .salon-landing .hero-bottom {
+    display: block;
+  }
+  .salon-landing .hero-index {
+    display: none;
+  }
+  .salon-landing .nav {
+    padding: 21px;
+  }
+  .salon-landing .navlinks > a:not(:last-child) {
+    display: none;
+  }
+  .salon-landing .navlinks {
+    gap: 0;
+  }
+  .salon-landing .logo {
+    font-size: 18px;
+  }
+  .salon-landing .nav .pill {
+    font-size: 12px;
+    padding: 9px 12px;
+    gap: 8px;
+    min-height: 44px;
+  }
+  .salon-landing .nav .pill b {
+    display: none;
+  }
+  .salon-landing .manifesto h2 {
+    margin: 48px 0;
+  }
+  .salon-landing .manifesto-bottom {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .salon-landing .detail {
+    height: 240px;
+    width: 85%;
+  }
+  .salon-landing .manifesto-bottom p {
+    font-size: 20px;
+  }
+  .salon-landing .gallery-label {
+    padding: 20px;
+  }
+  .salon-landing .rail {
+    display: block;
+  }
+  .salon-landing .intro,
+  .salon-landing .feature {
+    padding: 25px;
+  }
+  .salon-landing .rail > .feature {
+    color: white;
+    min-height: 450px;
+  }
+  .salon-landing .feature .photo {
+    opacity: 1;
+  }
+  .salon-landing .feature .photo::after {
+    background:
+      linear-gradient(#0a1e1477, transparent 38%),
+      linear-gradient(0deg, #07190ce0, #07190c55 68%);
+  }
+  .salon-landing .feature .num {
+    font-size: 110px;
+  }
+  .salon-landing .intro h2 {
+    font-size: 54px;
+  }
+  .salon-landing .workflow-sticky {
+    min-height: 0;
+    gap: 80px;
+    padding: 25px;
+  }
+  .salon-landing .steps {
+    grid-template-columns: 1fr;
+  }
+  .salon-landing .step {
+    min-height: 0;
+  }
+  .salon-landing .closing h2 {
+    font-size: 50px;
+  }
+}
+
+@media (max-width: 359px) {
+  .salon-landing .hero-copy h1 {
+    font-size: 46px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.salon-landing):not(:has(.skip-link:focus)) {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .salon-landing *,
+  .salon-landing *::before,
+  .salon-landing *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

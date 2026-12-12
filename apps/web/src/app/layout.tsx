@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Salon POS",
-  description: "Salon point of sale and management",
+  description: "The staff workspace for your salon’s point of sale and day-to-day management.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
