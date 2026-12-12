@@ -1,15 +1,15 @@
 .auth-page {
-  --auth-ink: #182820;
-  --auth-muted: #506257;
-  --auth-green: #294c3d;
-  --auth-paper: #f2efe9;
-  --auth-gutter: clamp(13px, 2vw, 30px);
+  --auth-ink: var(--salon-ink);
+  --auth-muted: #66565a;
+  --auth-accent: var(--salon-accent);
+  --auth-paper: var(--salon-paper);
+  --auth-gutter: var(--salon-gutter);
   min-height: 100svh;
   padding: var(--auth-gutter);
   color: var(--auth-ink);
   background: var(--auth-paper);
   color-scheme: light;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--salon-font);
 }
 
 .auth-shell {
@@ -17,9 +17,9 @@
   grid-template-columns: minmax(0, 1fr);
   min-height: calc(100svh - 2 * var(--auth-gutter));
   overflow: hidden;
-  border: 1px solid #d8ded6;
-  border-radius: 19px;
-  background: #fcfbf7;
+  border: 1px solid var(--salon-line);
+  border-radius: var(--salon-radius);
+  background: #fffdfd;
 }
 
 .auth-side {
@@ -57,7 +57,7 @@
   height: 36px;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid #bfcac1;
+  border: 1px solid var(--salon-line);
   border-radius: 50%;
   background: var(--auth-paper);
 }
@@ -83,7 +83,7 @@
 
 .auth-eyebrow {
   margin-bottom: 14px;
-  color: var(--auth-green);
+  color: var(--auth-accent);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.15em;
@@ -123,7 +123,7 @@
   width: 100%;
   min-height: 50px;
   padding: 10px 14px;
-  border: 1px solid #87988c;
+  border: 1px solid #9c7478;
   border-radius: 8px;
   background: #fff;
   color: var(--auth-ink);
@@ -133,16 +133,16 @@
 .auth-button {
   min-height: 50px;
   padding: 12px 20px;
-  border: 1px solid var(--auth-green);
+  border: 1px solid var(--auth-accent);
   border-radius: 100px;
-  background: var(--auth-green);
+  background: var(--auth-accent);
   color: white;
   font-weight: 650;
   cursor: pointer;
 }
 
 .auth-button:hover {
-  background: var(--auth-ink);
+  background: var(--salon-wine);
 }
 
 .auth-button:disabled {
@@ -150,15 +150,15 @@
 }
 
 .auth-page :focus-visible {
-  outline: 3px solid var(--auth-green);
+  outline: 3px solid var(--auth-accent);
   outline-offset: 4px;
 }
 
 .auth-alert {
   padding: 10px 13px;
-  border: 1px solid #a9b8aa;
+  border: 1px solid var(--salon-line);
   border-radius: 8px;
-  background: #e7ede5;
+  background: #f6e9e9;
   font-size: 14px;
 }
 
@@ -171,7 +171,7 @@
 .auth-photo {
   position: relative;
   display: none;
-  background: var(--auth-green);
+  background: var(--auth-accent);
 }
 
 .auth-photo img {

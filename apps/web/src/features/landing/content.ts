@@ -1,3 +1,5 @@
+import { salonPhotos } from "@/lib/salon-photos";
+
 export const statement =
   "Your craft deserves your attention. Let the everyday details find their place in one calm, connected workspace.";
 
@@ -7,25 +9,25 @@ export const features = [
     eyebrow: "Plan the day",
     description:
       "Balance bookings, availability and stylist schedules in one place.",
-    photo: "/images/landing/salon-service.webp",
+    photo: salonPhotos.service,
   },
   {
     title: "Point of sale",
     eyebrow: "Finish the visit",
     description: "Bring services, retail products and checkout together.",
-    photo: "/images/landing/salon-reception.webp",
+    photo: salonPhotos.reception,
   },
   {
     title: "Inventory",
     eyebrow: "Stay prepared",
     description: "Keep track of products and supplies used throughout the day.",
-    photo: "/images/landing/salon-detail.webp",
+    photo: salonPhotos.inventory,
   },
   {
     title: "People & spaces",
     eyebrow: "Work together",
     description: "Coordinate your staff, stations and customer information.",
-    photo: "/images/landing/salon-desktop.webp",
+    photo: salonPhotos.heroDesktop,
   },
 ];
 

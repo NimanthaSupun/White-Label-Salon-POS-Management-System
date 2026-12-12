@@ -1,15 +1,15 @@
 .salon-landing {
-  --paper: #f2efe9;
-  --ink: #182820;
-  --rail-accent: #365b45;
-  --focus: #c99556;
-  --gutter: clamp(13px, 2vw, 30px);
-  --radius: 19px;
+  --paper: var(--salon-paper);
+  --ink: var(--salon-ink);
+  --rail-accent: var(--salon-accent);
+  --focus: var(--salon-focus);
+  --gutter: var(--salon-gutter);
+  --radius: var(--salon-radius);
   min-height: 100vh;
   background: var(--paper);
   color: var(--ink);
   color-scheme: light;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--salon-font);
   font-size: 16px;
   line-height: normal;
   overflow-x: clip;
@@ -73,7 +73,7 @@
   display: flex;
   flex-direction: column;
   color: #fff;
-  background: #183328;
+  background: var(--salon-wine);
 }
 .salon-landing .hero-visual,
 .salon-landing .hero-visual img,
@@ -90,8 +90,8 @@
 .salon-landing .hero-visual::after {
   content: "";
   background:
-    linear-gradient(90deg, #101b13bc 0%, #14241b60 56%, #17261d0a 100%),
-    linear-gradient(0deg, #101b1490, transparent 43%);
+    linear-gradient(90deg, #260509bc 0%, #40070c60 56%, #40070c0a 100%),
+    linear-gradient(0deg, #26050990, transparent 43%);
 }
 .salon-landing .hero-visual img {
   object-position: center 56%;
@@ -147,8 +147,8 @@
   gap: 20px;
   align-items: center;
   border: 0;
-  background: white;
-  color: var(--ink);
+  background: var(--paper);
+  color: var(--salon-wine);
   padding: 12px 16px 12px 20px;
   border-radius: 100px;
   font-size: 14px;
@@ -163,12 +163,12 @@
   width: 27px;
   height: 27px;
   border-radius: 50%;
-  background: var(--ink);
+  background: var(--salon-accent);
   color: white;
   transition: transform 0.3s;
 }
 .salon-landing .pill:hover {
-  background: #d8e5d9;
+  background: var(--salon-blush);
 }
 .salon-landing .pill:hover b {
   transform: rotate(35deg);
@@ -179,8 +179,8 @@
 }
 .salon-landing .hero-copy h1 {
   font-size: clamp(63px, 8.8vw, 148px);
-  font-weight: 500;
-  letter-spacing: -0.075em;
+  font-weight: 400;
+  letter-spacing: -0.07em;
   line-height: 0.9;
   margin: 20px 0 24px;
   max-width: 1100px;
@@ -258,15 +258,18 @@
   }
 }
 .salon-landing .manifesto {
-  background: #1b2c23;
-  color: #f5f1e8;
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--salon-blush);
+  background: var(--paper);
+  color: var(--salon-accent);
   padding: clamp(28px, 4vw, 65px);
   min-height: 680px;
 }
 .salon-landing .section-label {
   display: flex;
   justify-content: space-between;
-  border-bottom: 1px solid #ffffff40;
+  border-bottom: 1px solid #ad0b1033;
   padding-bottom: 19px;
   gap: 20px;
 }
@@ -289,11 +292,63 @@
   gap: 8%;
   align-items: center;
 }
+.salon-landing .manifesto .section-label,
+.salon-landing .manifesto-bottom p {
+  color: var(--ink);
+}
+.salon-landing .manifesto > :not(.petal-field) {
+  position: relative;
+  z-index: 1;
+}
+.salon-landing .petal-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0.38;
+  pointer-events: none;
+}
+.salon-landing .petal {
+  position: absolute;
+  width: clamp(24px, 5vw, 85px);
+  aspect-ratio: 0.8;
+  border-radius: 85% 12% 75% 25%;
+  background: radial-gradient(
+    ellipse at 30% 20%,
+    #e00024,
+    var(--salon-accent) 55%,
+    var(--salon-wine)
+  );
+  opacity: 0.9;
+  transform: translateY(var(--drift, 0px)) rotate(var(--angle));
+}
+.salon-landing .petal:nth-child(1) {
+  top: 13%;
+  left: 88%;
+  --angle: 35deg;
+}
+.salon-landing .petal:nth-child(2) {
+  top: 65%;
+  left: 4%;
+  width: 34px;
+  --angle: -35deg;
+}
+.salon-landing .petal:nth-child(3) {
+  top: 76%;
+  left: 92%;
+  width: 48px;
+  --angle: 110deg;
+}
+.salon-landing .petal:nth-child(4) {
+  top: 91%;
+  left: 55%;
+  width: 32px;
+  --angle: 65deg;
+}
 .salon-landing .detail {
   position: relative;
   height: clamp(220px, 25vw, 360px);
   overflow: hidden;
-  border-radius: 50% 50% 15px 15px;
+  border-radius: 48% 48% 8px 8px;
   max-width: 520px;
 }
 .salon-landing .manifesto-bottom p {
@@ -317,7 +372,8 @@
   display: flex;
   justify-content: space-between;
   padding: 24px 32px;
-  border-bottom: 1px solid #d9ddd7;
+  border-bottom: 1px solid var(--salon-line);
+  color: var(--salon-accent);
   align-items: center;
   gap: 16px;
 }
@@ -325,7 +381,7 @@
   display: none;
   height: 2px;
   width: 140px;
-  background: #e2e5de;
+  background: var(--salon-blush);
   overflow: hidden;
 }
 .salon-landing .progress i {
@@ -342,12 +398,13 @@
 }
 .salon-landing .intro {
   padding: 50px 35px;
-  background: #e7e6dc;
+  background: var(--salon-blush);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
 }
 .salon-landing .intro h2 {
+  color: var(--salon-accent);
   font-size: clamp(42px, 5vw, 78px);
   font-weight: 400;
   line-height: 0.95;
@@ -361,14 +418,14 @@
 .salon-landing .feature {
   position: relative;
   isolation: isolate;
-  border-right: 1px solid #d7d9d2;
+  border-right: 1px solid var(--salon-line);
   padding: clamp(25px, 3vw, 50px);
   overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   transition: color 0.5s;
-  background: #fcfbf7;
+  background: var(--paper);
 }
 .salon-landing .rail > article {
   min-width: 0;
@@ -419,7 +476,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(0deg, #07190cdd, #07190c33 75%);
+  background: linear-gradient(0deg, #350007dd, #35000733 75%);
 }
 .salon-landing .feature:hover,
 .salon-landing .feature:focus {
@@ -441,6 +498,12 @@
   font-weight: 400;
   letter-spacing: -0.09em;
   line-height: 0.85;
+  color: var(--salon-accent);
+  transition: color 0.4s;
+}
+.salon-landing .feature:hover .num,
+.salon-landing .feature:focus .num {
+  color: white;
 }
 .salon-landing .feature h3 {
   font-weight: 500;
@@ -485,13 +548,13 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: #42614b;
+  background: var(--salon-wine);
 }
 .salon-landing .workflow-picture::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: #0a1e1466;
+  background: #35000766;
 }
 .salon-landing .workflow-title {
   max-width: 680px;
@@ -511,9 +574,9 @@
   align-items: end;
 }
 .salon-landing .step {
-  background: #f7f4eedf;
+  background: #fbf7f7ef;
   backdrop-filter: blur(12px);
-  color: #1b3024;
+  color: var(--salon-wine);
   padding: 25px;
   border-radius: 13px;
   min-height: 140px;
@@ -548,7 +611,7 @@
   }
 }
 .salon-landing .closing {
-  background: #253c2e;
+  background: var(--salon-wine);
   color: #fff;
   padding: clamp(30px, 5vw, 80px);
   min-height: 60vh;
@@ -573,7 +636,7 @@
 .salon-landing .closing-footer p {
   font-size: 13px;
   max-width: 490px;
-  color: #d5e2d7;
+  color: #f4d6d7;
 }
 .salon-landing .replay {
   background: none;
@@ -584,7 +647,7 @@
 }
 .salon-landing .replay:hover {
   background: #fff;
-  color: #203a2b;
+  color: var(--salon-wine);
 }
 .salon-landing .replay[hidden] {
   display: none;
@@ -672,11 +735,15 @@
   }
   .salon-landing .feature .photo::after {
     background:
-      linear-gradient(#0a1e1477, transparent 38%),
-      linear-gradient(0deg, #07190ce0, #07190c55 68%);
+      linear-gradient(#35000777, transparent 38%),
+      linear-gradient(0deg, #350007e0, #35000755 68%);
   }
   .salon-landing .feature .num {
     font-size: 110px;
+    color: white;
+  }
+  .salon-landing .petal-field {
+    display: none;
   }
   .salon-landing .intro h2 {
     font-size: 54px;
@@ -710,6 +777,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .salon-landing .petal {
+    transform: rotate(var(--angle));
+  }
   .salon-landing *,
   .salon-landing *::before,
   .salon-landing *::after {

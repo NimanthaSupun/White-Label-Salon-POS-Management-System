@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SalonWordmark } from "@/components/salon-wordmark";
+import { salonPhotos } from "@/lib/salon-photos";
 import "./auth.css";
 
 export function AuthFrame({ children }: { children: ReactNode }) {
@@ -19,7 +20,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         </div>
         <div className="auth-photo" aria-hidden="true">
           <Image
-            src="/images/landing/salon-mobile.webp"
+            src={salonPhotos.heroMobile}
             alt=""
             fill
             sizes="(min-width: 900px) 46vw, 1px"

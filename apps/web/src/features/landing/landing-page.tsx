@@ -2,17 +2,15 @@ import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { Fragment, Suspense } from "react";
 import { SalonWordmark } from "@/components/salon-wordmark";
+import { salonPhotos } from "@/lib/salon-photos";
 import { features, statement, workflow } from "./content";
-import {
-  LandingBrandStatus,
-  LandingBrandTheme,
-} from "./landing-brand";
+import { LandingBrandStatus, LandingBrandTheme } from "./landing-brand";
 import { LandingMotion } from "./landing-motion";
 import "./landing.css";
 
 function Hero() {
   const options = {
-    alt: "Sunlit salon with olive green chairs and brass mirrors",
+    alt: "Salon interior with burgundy styling chairs and arched mirrors",
     sizes: "96vw",
     loading: "eager",
     fetchPriority: "high",
@@ -21,13 +19,13 @@ function Hero() {
     props: { alt, ...desktop },
   } = getImageProps({
     ...options,
-    src: "/images/landing/salon-desktop.webp",
-    width: 1536,
-    height: 1024,
+    src: salonPhotos.heroDesktop,
+    width: 1672,
+    height: 941,
   });
   const { props: mobile } = getImageProps({
     ...options,
-    src: "/images/landing/salon-mobile.webp",
+    src: salonPhotos.heroMobile,
     width: 1122,
     height: 1402,
   });
@@ -98,6 +96,12 @@ function Manifesto() {
       id="purpose"
       aria-labelledby="statement"
     >
+      <div className="petal-field" aria-hidden="true">
+        <i className="petal" />
+        <i className="petal" />
+        <i className="petal" />
+        <i className="petal" />
+      </div>
       <div className="section-label eyebrow">
         <span>01 / Our approach</span>
         <span>Beauty in the details</span>
@@ -113,7 +117,7 @@ function Manifesto() {
       <div className="manifesto-bottom">
         <div className="detail">
           <Image
-            src="/images/landing/salon-detail.webp"
+            src={salonPhotos.detail}
             alt="Carefully arranged salon tools and natural materials"
             fill
             sizes="(min-width: 1200px) 520px, (min-width: 768px) 44vw, 76vw"
@@ -197,7 +201,7 @@ function Workflow() {
       <div className="workflow-sticky">
         <div className="workflow-picture">
           <Image
-            src="/images/landing/salon-reception.webp"
+            src={salonPhotos.reception}
             alt="A warm salon reception area"
             fill
             sizes="96vw"

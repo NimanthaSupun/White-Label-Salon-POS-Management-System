@@ -1,16 +1,16 @@
 .workspace-shell {
-  --workspace-ink: #192820;
-  --workspace-muted: #52635a;
-  --workspace-paper: #f4f3ed;
-  --workspace-pane: #fffefa;
-  --workspace-rule: #d7ded5;
-  --workspace-accent: #2d503f;
+  --workspace-ink: var(--salon-ink);
+  --workspace-muted: #66565a;
+  --workspace-paper: var(--salon-paper);
+  --workspace-pane: #fffdfd;
+  --workspace-rule: var(--salon-line);
+  --workspace-accent: var(--salon-accent);
   display: grid;
   min-height: 100svh;
   grid-template-columns: 238px minmax(0, 1fr);
   color: var(--workspace-ink);
   background: var(--workspace-paper);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--salon-font);
   color-scheme: light;
 }
 
@@ -29,15 +29,15 @@
 }
 
 .workspace-shell :focus-visible {
-  outline: 3px solid #49705b;
+  outline: 3px solid var(--salon-focus);
   outline-offset: 3px;
 }
 
 .workspace-sidebar {
   min-width: 0;
   padding: 25px 16px;
-  color: #f6f4ec;
-  background: #20372b;
+  color: var(--salon-paper);
+  background: var(--salon-wine);
 }
 
 .workspace-sidebar .workspace-brand {
@@ -50,7 +50,7 @@
 }
 
 .workspace-sidebar :focus-visible {
-  outline-color: #c0d9c6;
+  outline-color: var(--salon-blush);
 }
 
 .workspace-nav {
@@ -66,17 +66,17 @@
   padding: 10px 12px;
   border: 1px solid transparent;
   border-radius: 8px;
-  color: #e5ece1;
+  color: var(--salon-paper);
   font-size: 15px;
 }
 
 .workspace-nav a:hover {
-  background: #2c4738;
+  background: #920b17;
 }
 
 .workspace-nav a[aria-current="page"] {
-  border-color: #64806c;
-  background: #345241;
+  border-color: #d38087;
+  background: #a41a24;
   color: #fff;
   font-weight: 700;
 }
@@ -138,7 +138,7 @@
 }
 
 .workspace-sign-out:hover {
-  background: #e8eee5;
+  background: #f6e9e9;
 }
 
 .workspace-content {
@@ -172,7 +172,7 @@
   gap: 18px;
   padding: 21px;
   border: 1px solid var(--workspace-rule);
-  border-radius: 12px;
+  border-radius: var(--salon-radius);
   background: var(--workspace-pane);
 }
 
@@ -199,7 +199,7 @@
   min-width: 0;
   padding: clamp(18px, 3vw, 29px);
   border: 1px solid var(--workspace-rule);
-  border-radius: 13px;
+  border-radius: var(--salon-radius);
   background: var(--workspace-pane);
 }
 
@@ -230,7 +230,7 @@
   width: 100%;
   min-height: 47px;
   padding: 10px 12px;
-  border: 1px solid #86968a;
+  border: 1px solid #9c7478;
   border-radius: 8px;
   background: #fff;
 }
@@ -251,7 +251,7 @@
   width: min(60px, 43%);
   height: 44px;
   padding: 4px;
-  border: 1px solid #86968a;
+  border: 1px solid #9c7478;
   border-radius: 8px;
   background: #fff;
   cursor: pointer;
@@ -268,7 +268,7 @@
 }
 
 .workspace-primary:hover {
-  background: #20372b;
+  background: var(--salon-wine);
 }
 
 .workspace-primary:disabled {
@@ -315,9 +315,9 @@
 .workspace-notice {
   margin-bottom: 15px;
   padding: 10px 13px;
-  border: 1px solid #a9b8aa;
+  border: 1px solid var(--salon-line);
   border-radius: 8px;
-  background: #e7ede5;
+  background: #f6e9e9;
   font-size: 14px;
 }
 

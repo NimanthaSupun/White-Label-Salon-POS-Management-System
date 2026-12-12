@@ -38,6 +38,10 @@ function mountMotion(landing: HTMLDivElement) {
   }
 
   const words = Array.from(statement.children) as HTMLElement[];
+  const petalField = landing.querySelector<HTMLElement>(".petal-field");
+  const petals = Array.from(
+    petalField?.querySelectorAll<HTMLElement>(".petal") ?? [],
+  );
   const steps = Array.from(workflow.querySelectorAll<HTMLElement>(".step"));
   const panels = Array.from(rail.children) as HTMLElement[];
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -130,9 +134,13 @@ function mountMotion(landing: HTMLDivElement) {
       return;
     if (reduced.matches) return;
 
-    // Read the three scroll positions before applying transforms and paint changes.
+    // Read the scene geometry before applying transforms and paint changes.
     const viewport = window.innerHeight;
     const statementY = statement.getBoundingClientRect().top;
+    const petalY =
+      window.innerWidth >= 768
+        ? petalField?.getBoundingClientRect().top
+        : undefined;
     const galleryY = travel ? gallery.getBoundingClientRect().top : 0;
     const workflowActive = landing.hasAttribute("data-workflow-motion");
     const workflowY = workflowActive ? workflow.getBoundingClientRect().top : 0;
@@ -147,7 +155,15 @@ function mountMotion(landing: HTMLDivElement) {
       const emphasis = clamp(
         statementProgress * 1.35 - (index / words.length) * 0.35,
       );
-      word.style.opacity = String(0.45 + 0.55 * emphasis);
+      // Keep the large red text readable on the light manifesto background.
+      word.style.opacity = String(0.58 + 0.42 * emphasis);
+    }
+
+    if (petalY !== undefined) {
+      for (const [index, petal] of petals.entries()) {
+        const drift = (viewport - petalY) * (0.04 + index * 0.025) - 40;
+        petal.style.setProperty("--drift", `${drift}px`);
+      }
     }
 
     if (travel) {
