@@ -7,6 +7,7 @@ import { validateEnvironment } from './config/environment';
 import { DatabaseHealthController } from './database/database-health.controller';
 import { PrismaModule } from './database/prisma.module';
 import { SalonSettingsModule } from './modules/salon-settings/salon-settings.module';
+import { StaffModule } from './modules/staff/staff.module';
 import { RedisModule } from './redis/redis.module';
 
 @Module({
@@ -20,6 +21,7 @@ import { RedisModule } from './redis/redis.module';
     RedisModule,
     AuthModule,
     SalonSettingsModule,
+    StaffModule,
   ],
   controllers: [AppController, DatabaseHealthController],
   providers: [AppService],

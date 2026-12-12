@@ -48,7 +48,14 @@ export async function readSessionRequest(): Promise<SessionRequest> {
 }
 
 export async function sessionApiRequest(
-  path: "auth/login" | "auth/me" | "auth/logout" | "admin/settings",
+  path:
+    | "auth/login"
+    | "auth/me"
+    | "auth/logout"
+    | "admin/settings"
+    | "staff"
+    | `staff?${string}`
+    | `staff/${string}`,
   session: SessionRequest,
   {
     method = "GET",

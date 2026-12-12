@@ -5,11 +5,11 @@ export const publicRouteKey = Symbol('PublicRoute');
 export const requiredCapabilityKey = Symbol('RequiredCapability');
 
 export type Capability =
-  'session:read' | 'session:revoke-own' | 'settings:write';
+  'session:read' | 'session:revoke-own' | 'settings:write' | 'staff:manage';
 
 const sessionCapabilities = ['session:read', 'session:revoke-own'] as const;
 const capabilities: Readonly<Record<SalonRole, readonly Capability[]>> = {
-  OWNER: [...sessionCapabilities, 'settings:write'],
+  OWNER: [...sessionCapabilities, 'settings:write', 'staff:manage'],
   MANAGER: sessionCapabilities,
   RECEPTIONIST: sessionCapabilities,
   STYLIST: sessionCapabilities,

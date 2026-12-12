@@ -17,13 +17,13 @@ export function WorkspaceShell({
   section,
   email,
   role,
-  canEditSettings,
+  capabilities,
 }: {
   children: ReactNode;
-  section: "overview" | "settings";
+  section: "overview" | "settings" | "staff";
   email: string;
   role: string;
-  canEditSettings: boolean;
+  capabilities: readonly string[];
 }) {
   return (
     <div className="workspace-shell">
@@ -42,7 +42,15 @@ export function WorkspaceShell({
           >
             Overview
           </Link>
-          {canEditSettings && (
+          {capabilities.includes("staff:manage") && (
+            <Link
+              href="/workspace/staff"
+              aria-current={section === "staff" ? "page" : undefined}
+            >
+              Staff
+            </Link>
+          )}
+          {capabilities.includes("settings:write") && (
             <Link
               href="/workspace/settings"
               aria-current={section === "settings" ? "page" : undefined}
@@ -82,7 +90,11 @@ export function WorkspaceShell({
 export function WorkspaceUnavailable({
   path,
 }: {
-  path: "/workspace" | "/workspace/settings";
+  path:
+    | "/workspace"
+    | "/workspace/settings"
+    | "/workspace/staff"
+    | `/workspace/staff/${string}`;
 }) {
   return (
     <AuthFrame>

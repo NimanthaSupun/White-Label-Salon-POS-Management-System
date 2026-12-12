@@ -20,18 +20,19 @@ export default async function Workspace({
     return <WorkspaceUnavailable path="/workspace" />;
 
   const canEditSettings = session.capabilities.includes("settings:write");
+  const canManageStaff = session.capabilities.includes("staff:manage");
   return (
     <WorkspaceShell
       section="overview"
       email={session.email}
       role={session.role}
-      canEditSettings={canEditSettings}
+      capabilities={session.capabilities}
     >
       <div className="workspace-heading">
         <h1>Overview</h1>
         <p>
-          {canEditSettings
-            ? "Manage how your salon appears in Salon POS."
+          {canManageStaff
+            ? "Manage your team and salon settings."
             : "You’re signed in to the staff workspace."}
         </p>
       </div>
@@ -45,15 +46,31 @@ export default async function Workspace({
           Only the salon owner can edit Salon Settings.
         </p>
       )}
-      {canEditSettings && (
-        <Link href="/workspace/settings" className="workspace-settings-link">
-          <span>
-            <strong>Salon settings</strong>
-            <span>Update the salon name and brand colors.</span>
-          </span>
-          <span aria-hidden="true">→</span>
-        </Link>
+      {params.notice === "staff-access" && (
+        <p className="workspace-notice" role="status">
+          Only the salon owner can manage staff profiles.
+        </p>
       )}
+      <div className="workspace-links">
+        {canManageStaff && (
+          <Link href="/workspace/staff" className="workspace-settings-link">
+            <span>
+              <strong>Staff</strong>
+              <span>View and manage staff profiles.</span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+        {canEditSettings && (
+          <Link href="/workspace/settings" className="workspace-settings-link">
+            <span>
+              <strong>Salon settings</strong>
+              <span>Update the salon name and brand colors.</span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+      </div>
     </WorkspaceShell>
   );
 }

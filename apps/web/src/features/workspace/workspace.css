@@ -176,6 +176,11 @@
   background: var(--workspace-pane);
 }
 
+.workspace-links {
+  display: grid;
+  gap: 12px;
+}
+
 .workspace-settings-link:hover {
   border-color: var(--workspace-accent);
 }

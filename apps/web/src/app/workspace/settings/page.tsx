@@ -33,7 +33,7 @@ export default async function Settings({
       section="settings"
       email={session.email}
       role={session.role}
-      canEditSettings
+      capabilities={session.capabilities}
     >
       <div className="workspace-heading">
         <h1>Salon settings</h1>

@@ -46,6 +46,7 @@ describe('Authentication (e2e)', () => {
     logout: jest.fn(),
   };
   const settingsUrl = '/api/v1/admin/settings';
+  const staffUrl = '/api/v1/staff';
   const branding = {
     businessName: 'Sample Studio',
     primaryColor: '#285345',
@@ -120,7 +121,12 @@ describe('Authentication (e2e)', () => {
         user,
         csrfToken,
         expiresAt: expiresAt.toISOString(),
-        capabilities: ['session:read', 'session:revoke-own', 'settings:write'],
+        capabilities: [
+          'session:read',
+          'session:revoke-own',
+          'settings:write',
+          'staff:manage',
+        ],
       });
 
     auth.findActiveSession.mockResolvedValue(null);
@@ -181,9 +187,43 @@ describe('Authentication (e2e)', () => {
         .set('X-CSRF-Token', csrfToken)
         .send(branding)
         .expect(403);
+      await request(app.getHttpServer())
+        .get(staffUrl)
+        .set('Cookie', cookie)
+        .expect(403);
+      await request(app.getHttpServer())
+        .post(staffUrl)
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrfToken)
+        .expect(403);
       expect(settings.updateBranding).not.toHaveBeenCalled();
     },
   );
+
+  it('requires an owner session and validates staff writes before touching the database', async () => {
+    await request(app.getHttpServer()).get(staffUrl).expect(401);
+    const profile = {
+      displayName: 'Test Staff',
+      employeeCode: 'TEST-1',
+      canTakeBookings: false,
+    };
+    await request(app.getHttpServer())
+      .post(staffUrl)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send(profile)
+      .expect(403);
+    for (const fields of [{ hiredOn: '2026-02-30' }, { userId: user.id }]) {
+      await request(app.getHttpServer())
+        .post(staffUrl)
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ ...profile, ...fields })
+        .expect(400);
+    }
+  });
 
   it('gives editable branding only to a signed-in owner', async () => {
     await request(app.getHttpServer()).get(settingsUrl).expect(401);
