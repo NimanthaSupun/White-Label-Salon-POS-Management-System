@@ -23,5 +23,9 @@ export function hasCapability(
   role: SalonRole,
   capability: Capability,
 ): boolean {
-  return capabilities[role].includes(capability);
+  return capabilitiesFor(role).includes(capability);
+}
+
+export function capabilitiesFor(role: SalonRole): readonly Capability[] {
+  return capabilities[role];
 }

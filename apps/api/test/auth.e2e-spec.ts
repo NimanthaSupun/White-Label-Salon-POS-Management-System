@@ -12,6 +12,7 @@ import { RequireCapability } from '../src/auth/access';
 import { AuthService } from '../src/auth/auth.service';
 import { csrfTokenFor } from '../src/auth/session-token';
 import { SalonRole } from '../src/generated/prisma/client';
+import { SalonSettingsService } from '../src/modules/salon-settings/salon-settings.service';
 
 @Controller('test-access')
 class TestAccessController {
@@ -44,6 +45,17 @@ describe('Authentication (e2e)', () => {
     findActiveSession: jest.fn(),
     logout: jest.fn(),
   };
+  const settingsUrl = '/api/v1/admin/settings';
+  const branding = {
+    businessName: 'Sample Studio',
+    primaryColor: '#285345',
+    secondaryColor: '#E8C893',
+    revision: null,
+  };
+  const settings = {
+    getEditableBranding: jest.fn(),
+    updateBranding: jest.fn(),
+  };
   let app: INestApplication<App>;
 
   beforeAll(async () => {
@@ -53,6 +65,8 @@ describe('Authentication (e2e)', () => {
     })
       .overrideProvider(AuthService)
       .useValue(auth)
+      .overrideProvider(SalonSettingsService)
+      .useValue(settings)
       .compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
@@ -63,6 +77,8 @@ describe('Authentication (e2e)', () => {
     auth.login.mockReset();
     auth.findActiveSession.mockReset().mockResolvedValue(session);
     auth.logout.mockReset().mockResolvedValue(undefined);
+    settings.getEditableBranding.mockReset().mockResolvedValue(branding);
+    settings.updateBranding.mockReset().mockResolvedValue(branding);
   });
 
   afterAll(async () => {
@@ -100,7 +116,12 @@ describe('Authentication (e2e)', () => {
     await request(app.getHttpServer())
       .get('/api/v1/auth/me')
       .set('Cookie', cookie)
-      .expect(200, { user, csrfToken, expiresAt: expiresAt.toISOString() });
+      .expect(200, {
+        user,
+        csrfToken,
+        expiresAt: expiresAt.toISOString(),
+        capabilities: ['session:read', 'session:revoke-own', 'settings:write'],
+      });
 
     auth.findActiveSession.mockResolvedValue(null);
     await request(app.getHttpServer())
@@ -149,8 +170,61 @@ describe('Authentication (e2e)', () => {
         .get('/api/v1/test-access/owner-settings')
         .set('Cookie', cookie)
         .expect(403);
+      await request(app.getHttpServer())
+        .get(settingsUrl)
+        .set('Cookie', cookie)
+        .expect(403);
+      await request(app.getHttpServer())
+        .patch(settingsUrl)
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrfToken)
+        .send(branding)
+        .expect(403);
+      expect(settings.updateBranding).not.toHaveBeenCalled();
     },
   );
+
+  it('gives editable branding only to a signed-in owner', async () => {
+    await request(app.getHttpServer()).get(settingsUrl).expect(401);
+    await request(app.getHttpServer())
+      .get(settingsUrl)
+      .set('Cookie', cookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(200, branding);
+  });
+
+  it('requires CSRF and accepts only normalized branding fields for owner writes', async () => {
+    await request(app.getHttpServer())
+      .patch(settingsUrl)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .send(branding)
+      .expect(403);
+    await request(app.getHttpServer())
+      .patch(settingsUrl)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', csrfToken)
+      .send({ ...branding, address: 'private field' })
+      .expect(400);
+    expect(settings.updateBranding).not.toHaveBeenCalled();
+
+    await request(app.getHttpServer())
+      .patch(settingsUrl)
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', csrfToken)
+      .send({
+        ...branding,
+        businessName: '  Sample Studio ',
+        primaryColor: '#285345',
+        secondaryColor: '#e8c893',
+      })
+      .expect('Cache-Control', 'no-store')
+      .expect(200, branding);
+    expect(settings.updateBranding).toHaveBeenCalledWith(branding, user.id);
+  });
 
   it('rate limits repeated login attempts against the same normalized account', async () => {
     auth.login.mockRejectedValue(

@@ -27,6 +27,11 @@ export interface AuthRequest extends Request {
   auth?: { id: string; user: AuthUser; csrfToken: string; expiresAt: Date };
 }
 
+export function authenticatedSession(request: AuthRequest) {
+  if (!request.auth) throw new UnauthorizedException('Authentication required');
+  return request.auth;
+}
+
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 @Injectable()

@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import {
-  authRequest,
+  sessionApiRequest,
   clearSessionCookie,
   getStaffSession,
   readSessionRequest,
@@ -34,7 +34,8 @@ export async function signIn(
       error: "Sign-in couldn’t start. Reload the page and try again.",
       email,
     };
-  const response = await authRequest("login", request, {
+  const response = await sessionApiRequest("auth/login", request, {
+    method: "POST",
     body: JSON.stringify({ email, password }),
   });
 
@@ -65,7 +66,8 @@ export async function signOut() {
   if (session.status === "unavailable")
     redirect("/workspace?signOut=unavailable");
   if (session.status === "ready") {
-    const response = await authRequest("logout", request, {
+    const response = await sessionApiRequest("auth/logout", request, {
+      method: "POST",
       csrfToken: session.csrfToken,
     });
     if (response?.status !== 204 && response?.status !== 401) {

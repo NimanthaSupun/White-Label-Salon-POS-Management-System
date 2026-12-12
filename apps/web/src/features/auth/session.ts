@@ -15,7 +15,13 @@ type SessionResult =
   | { status: "anonymous" }
   | { status: "expired" }
   | { status: "unavailable" }
-  | { status: "ready"; email: string; csrfToken: string };
+  | {
+      status: "ready";
+      email: string;
+      role: string;
+      capabilities: string[];
+      csrfToken: string;
+    };
 
 export async function readSessionRequest(): Promise<SessionRequest> {
   const request = await headers();
@@ -41,13 +47,21 @@ export async function readSessionRequest(): Promise<SessionRequest> {
   };
 }
 
-export async function authRequest(
-  path: "login" | "me" | "logout",
+export async function sessionApiRequest(
+  path: "auth/login" | "auth/me" | "auth/logout" | "admin/settings",
   session: SessionRequest,
-  { body, csrfToken }: { body?: string; csrfToken?: string } = {},
+  {
+    method = "GET",
+    body,
+    csrfToken,
+  }: {
+    method?: "GET" | "POST" | "PATCH";
+    body?: string;
+    csrfToken?: string;
+  } = {},
 ) {
-  const url = salonApiUrl(`auth/${path}`);
-  if (!url || (path !== "me" && !session.origin)) return null;
+  const url = salonApiUrl(path);
+  if (!url || (method !== "GET" && !session.origin)) return null;
 
   const requestHeaders = new Headers();
   if (session.cookie) requestHeaders.set("cookie", session.cookie);
@@ -58,7 +72,7 @@ export async function authRequest(
 
   try {
     return await fetch(url, {
-      method: path === "me" ? "GET" : "POST",
+      method,
       headers: requestHeaders,
       body,
       cache: "no-store",
@@ -76,7 +90,7 @@ export async function getStaffSession(
   const session = request ?? (await readSessionRequest());
   if (!session.cookie) return { status: "anonymous" };
 
-  const response = await authRequest("me", session);
+  const response = await sessionApiRequest("auth/me", session);
   if (response?.status === 401 || response?.status === 403)
     return { status: "expired" };
   if (!response?.ok) return { status: "unavailable" };
@@ -85,12 +99,19 @@ export async function getStaffSession(
     const data = await response.json();
     if (
       typeof data?.user?.email === "string" &&
+      typeof data.user.role === "string" &&
       typeof data?.csrfToken === "string" &&
       opaqueValue.test(data.csrfToken)
     ) {
       return {
         status: "ready",
         email: data.user.email,
+        role: data.user.role,
+        capabilities: Array.isArray(data.capabilities)
+          ? data.capabilities.filter(
+              (value: unknown): value is string => typeof value === "string",
+            )
+          : [],
         csrfToken: data.csrfToken,
       };
     }

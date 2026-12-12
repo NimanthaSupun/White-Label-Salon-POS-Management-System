@@ -8,7 +8,6 @@ import {
   Post,
   Req,
   Res,
-  UnauthorizedException,
   UnsupportedMediaTypeException,
   UseGuards,
 } from '@nestjs/common';
@@ -16,16 +15,11 @@ import { ConfigService } from '@nestjs/config';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 import type { ApiEnvironment } from '../config/environment';
-import { Public, RequireCapability } from './access';
-import type { AuthRequest } from './auth.guard';
+import { capabilitiesFor, Public, RequireCapability } from './access';
+import { authenticatedSession, type AuthRequest } from './auth.guard';
 import { AuthService } from './auth.service';
 import { isPasswordInput, normalizeEmail } from './credentials';
 import { csrfTokenFor, readSessionToken, sessionCookie } from './session-token';
-
-function authenticatedSession(request: AuthRequest) {
-  if (!request.auth) throw new UnauthorizedException('Authentication required');
-  return request.auth;
-}
 
 @Controller('auth')
 export class AuthController {
@@ -79,7 +73,12 @@ export class AuthController {
   @Header('Cache-Control', 'no-store')
   me(@Req() request: AuthRequest) {
     const { user, expiresAt, csrfToken } = authenticatedSession(request);
-    return { user, expiresAt, csrfToken };
+    return {
+      user,
+      expiresAt,
+      csrfToken,
+      capabilities: capabilitiesFor(user.role),
+    };
   }
 
   @Post('logout')

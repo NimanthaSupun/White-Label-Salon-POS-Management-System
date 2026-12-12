@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { signOut } from "@/features/auth/actions";
-import { AuthFrame } from "@/features/auth/auth-frame";
-import { getStaffSession } from "@/features/auth/session";
+import Link from "next/link";
+import { getWorkspaceSession } from "@/features/workspace/access";
+import {
+  WorkspaceShell,
+  WorkspaceUnavailable,
+} from "@/features/workspace/workspace-shell";
 
 export const metadata: Metadata = { title: "Staff workspace | Salon POS" };
 export const instant = false;
@@ -11,44 +13,47 @@ export default async function Workspace({
   searchParams,
 }: PageProps<"/workspace">) {
   const [session, params] = await Promise.all([
-    getStaffSession(),
+    getWorkspaceSession(),
     searchParams,
   ]);
-  if (session.status === "anonymous") redirect("/login");
-  if (session.status === "expired") redirect("/login?reason=expired");
-  if (session.status === "unavailable") {
-    return (
-      <AuthFrame>
-        <h1>Session unavailable</h1>
-        <p className="auth-description">
-          Your session couldn’t be verified. Please try again.
-        </p>
-        <form action="/workspace" method="get" className="auth-form">
-          <button type="submit" className="auth-button">
-            Try again
-          </button>
-        </form>
-      </AuthFrame>
-    );
-  }
+  if (session.status === "unavailable")
+    return <WorkspaceUnavailable path="/workspace" />;
 
+  const canEditSettings = session.capabilities.includes("settings:write");
   return (
-    <AuthFrame>
-      <p className="auth-eyebrow">Staff workspace</p>
-      <h1>You’re signed in</h1>
-      <p className="auth-description">
-        Signed in as <strong>{session.email}</strong>.
-      </p>
-      <form action={signOut} className="auth-form">
-        {params.signOut === "unavailable" && (
-          <p className="auth-alert auth-error" role="alert">
-            Couldn’t sign out. Please try again.
-          </p>
-        )}
-        <button type="submit" className="auth-button">
-          Sign out
-        </button>
-      </form>
-    </AuthFrame>
+    <WorkspaceShell
+      section="overview"
+      email={session.email}
+      role={session.role}
+      canEditSettings={canEditSettings}
+    >
+      <div className="workspace-heading">
+        <h1>Overview</h1>
+        <p>
+          {canEditSettings
+            ? "Manage how your salon appears in Salon POS."
+            : "You’re signed in to the staff workspace."}
+        </p>
+      </div>
+      {params.signOut === "unavailable" && (
+        <p className="workspace-notice workspace-error" role="alert">
+          Couldn’t sign out. Please try again.
+        </p>
+      )}
+      {params.notice === "settings-access" && (
+        <p className="workspace-notice" role="status">
+          Only the salon owner can edit Salon Settings.
+        </p>
+      )}
+      {canEditSettings && (
+        <Link href="/workspace/settings" className="workspace-settings-link">
+          <span>
+            <strong>Salon settings</strong>
+            <span>Update the salon name and brand colors.</span>
+          </span>
+          <span aria-hidden="true">→</span>
+        </Link>
+      )}
+    </WorkspaceShell>
   );
 }
