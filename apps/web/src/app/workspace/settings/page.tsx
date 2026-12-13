@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getWorkspaceSession } from "@/features/workspace/access";
 import { getEditableBranding } from "@/features/workspace/branding";
@@ -40,6 +41,16 @@ export default async function Settings({
         <p>
           Your salon name and colors appear on the landing and sign-in pages.
         </p>
+        <Link
+          href="/workspace/settings/hours"
+          className="workspace-settings-link"
+        >
+          <span>
+            <strong>Opening hours</strong>
+            <span>Set when your salon is open each week.</span>
+          </span>
+          <span aria-hidden="true">→</span>
+        </Link>
       </div>
       {result.status === "ready" ? (
         <>

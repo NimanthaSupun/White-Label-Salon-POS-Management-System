@@ -1,7 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
+import { parseClockMinutes, scheduleTimezone } from '../schedule-clock';
 import { readFields, readRevision } from './staff.dto';
-
-export const scheduleTimezone = 'Asia/Colombo';
 
 const dayMs = 86_400_000;
 
@@ -36,13 +35,6 @@ function dateField(value: unknown) {
   throw new BadRequestException('Enter a valid schedule date');
 }
 
-function timeField(value: unknown, end = false) {
-  if (end && (value === '00:00' || value === '24:00')) return 1440;
-  if (typeof value !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))
-    throw new BadRequestException('Enter a valid time');
-  return Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
-}
-
 export function parseScheduleCreate(input: unknown) {
   const { weekday, startsAt, endsAt, effectiveFrom, effectiveTo } = readFields(
     input,
@@ -55,8 +47,8 @@ export function parseScheduleCreate(input: unknown) {
     weekday > 7
   )
     throw new BadRequestException('Choose a weekday');
-  const startMinute = timeField(startsAt);
-  const endMinute = timeField(endsAt, true);
+  const startMinute = parseClockMinutes(startsAt);
+  const endMinute = parseClockMinutes(endsAt, true);
   if (startMinute >= endMinute)
     throw new BadRequestException(
       'The end time must be after the start time on the same day',

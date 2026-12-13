@@ -185,6 +185,10 @@
   border-color: var(--workspace-accent);
 }
 
+.workspace-heading .workspace-settings-link {
+  margin-top: 16px;
+}
+
 .workspace-settings-link strong,
 .workspace-settings-link > span > span {
   display: block;

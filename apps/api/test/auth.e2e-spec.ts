@@ -14,6 +14,7 @@ import { csrfTokenFor } from '../src/auth/session-token';
 import { SalonRole } from '../src/generated/prisma/client';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { CustomersService } from '../src/modules/customers/customers.service';
+import { BusinessHoursService } from '../src/modules/salon-settings/business-hours.service';
 import { SalonSettingsService } from '../src/modules/salon-settings/salon-settings.service';
 
 @Controller('test-access')
@@ -48,6 +49,21 @@ describe('Authentication (e2e)', () => {
     logout: jest.fn(),
   };
   const settingsUrl = '/api/v1/admin/settings';
+  const hoursUrl = '/api/v1/admin/business-hours';
+  const openingHours = {
+    getWeeklyHours: jest.fn(),
+    saveWeeklyHours: jest.fn(),
+  };
+  const closedDays = Array.from({ length: 7 }, (_, index) => ({
+    weekday: index + 1,
+    opensAt: null,
+    closesAt: null,
+  }));
+  const emptyHours = {
+    days: closedDays,
+    revision: null,
+    timezone: 'Asia/Colombo',
+  };
   const staffUrl = '/api/v1/staff';
   const accountUrl = `${staffUrl}/10000000-0000-4000-8000-000000000001/account`;
   const passwordResetUrl = `${accountUrl}/reset-password`;
@@ -89,6 +105,8 @@ describe('Authentication (e2e)', () => {
       .useValue(auth)
       .overrideProvider(SalonSettingsService)
       .useValue(settings)
+      .overrideProvider(BusinessHoursService)
+      .useValue(openingHours)
       .overrideProvider(CustomersService)
       .useValue(customers)
       .overrideProvider(CatalogService)
@@ -105,6 +123,8 @@ describe('Authentication (e2e)', () => {
     auth.logout.mockReset().mockResolvedValue(undefined);
     settings.getEditableBranding.mockReset().mockResolvedValue(branding);
     settings.updateBranding.mockReset().mockResolvedValue(branding);
+    openingHours.getWeeklyHours.mockReset().mockResolvedValue(emptyHours);
+    openingHours.saveWeeklyHours.mockReset().mockResolvedValue(emptyHours);
     customers.list
       .mockReset()
       .mockResolvedValue({ items: [], page: 1, hasNext: false });
@@ -680,5 +700,84 @@ describe('Authentication (e2e)', () => {
         .send({ ...fields, ...invalid })
         .expect(400);
     }
+  });
+
+  it('limits salon opening-hours access to the owner and requires CSRF for saves', async () => {
+    const save = () =>
+      request(app.getHttpServer())
+        .patch(hoursUrl)
+        .set('Origin', origin)
+        .set('Cookie', cookie);
+    const body = { days: closedDays, revision: null };
+    await request(app.getHttpServer()).get(hoursUrl).expect(401);
+    for (const role of [
+      SalonRole.MANAGER,
+      SalonRole.RECEPTIONIST,
+      SalonRole.STYLIST,
+    ]) {
+      auth.findActiveSession.mockResolvedValue({
+        ...session,
+        user: { ...user, role },
+      });
+      await request(app.getHttpServer())
+        .get(hoursUrl)
+        .set('Cookie', cookie)
+        .expect(403);
+      await save().set('X-CSRF-Token', csrfToken).send(body).expect(403);
+    }
+    auth.findActiveSession.mockResolvedValue(session);
+    await save().send(body).expect(403);
+    expect(openingHours.saveWeeklyHours).not.toHaveBeenCalled();
+    await request(app.getHttpServer())
+      .get(hoursUrl)
+      .set('Cookie', cookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(200, emptyHours);
+  });
+
+  it('validates a full weekly schedule and normalizes midnight consistently', async () => {
+    const save = (days: unknown[]) =>
+      request(app.getHttpServer())
+        .patch(hoursUrl)
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ days, revision: null });
+    await save(closedDays.slice(0, 6)).expect(400);
+    await save([...closedDays.slice(0, 6), closedDays[0]]).expect(400);
+    for (const closing of [null, '02:00', '24:01']) {
+      await save([
+        { weekday: 1, opensAt: '10:00', closesAt: closing },
+        ...closedDays.slice(1),
+      ])
+        .expect(400)
+        .expect(({ body }: { body: unknown }) => {
+          expect(body).toMatchObject({
+            code: 'business_hours_invalid_day',
+            weekday: 1,
+          });
+        });
+    }
+    expect(openingHours.saveWeeklyHours).not.toHaveBeenCalled();
+    await save([
+      { weekday: 1, opensAt: '10:30', closesAt: '00:00' },
+      ...closedDays.slice(1),
+    ])
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+    expect(openingHours.saveWeeklyHours).toHaveBeenCalledWith(
+      {
+        revision: null,
+        days: [
+          { weekday: 1, opensMinute: 630, closesMinute: 1440 },
+          ...closedDays.slice(1).map(({ weekday }) => ({
+            weekday,
+            opensMinute: null,
+            closesMinute: null,
+          })),
+        ],
+      },
+      user.id,
+    );
   });
 });

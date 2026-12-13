@@ -8,9 +8,9 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
+import { formatClockMinutes, scheduleTimezone } from '../schedule-clock';
 import {
   salonToday,
-  scheduleTimezone,
   weekdayDate,
   type parseScheduleCreate,
 } from './staff-schedule.dto';
@@ -36,15 +36,11 @@ function dateString(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
-function timeString(minute: number) {
-  return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
-}
-
 function scheduleFields(row: Schedule) {
   return {
     weekday: row.weekday,
-    startsAt: timeString(row.startMinute),
-    endsAt: timeString(row.endMinute),
+    startsAt: formatClockMinutes(row.startMinute),
+    endsAt: formatClockMinutes(row.endMinute),
     effectiveFrom: dateString(row.effectiveFrom),
     effectiveTo: row.effectiveTo ? dateString(row.effectiveTo) : null,
   };

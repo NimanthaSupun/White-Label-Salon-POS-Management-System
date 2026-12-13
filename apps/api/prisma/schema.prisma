@@ -27,6 +27,15 @@ model SalonSettings {
   @@map("salon_settings")
 }
 
+model BusinessHours {
+  weekday      Int      @id @db.SmallInt
+  opensMinute  Int?     @map("opens_minute") @db.SmallInt
+  closesMinute Int?     @map("closes_minute") @db.SmallInt
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("business_hours")
+}
+
 enum SalonRole {
   OWNER
   MANAGER

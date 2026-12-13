@@ -103,6 +103,7 @@ export function WorkspaceUnavailable({
   path:
     | "/workspace"
     | "/workspace/settings"
+    | "/workspace/settings/hours"
     | "/workspace/staff"
     | `/workspace/staff/${string}`
     | "/workspace/customers"

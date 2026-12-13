@@ -53,6 +53,7 @@ export async function sessionApiRequest(
     | "auth/me"
     | "auth/logout"
     | "admin/settings"
+    | "admin/business-hours"
     | "staff"
     | `staff?${string}`
     | `staff/${string}`

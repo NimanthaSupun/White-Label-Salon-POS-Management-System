@@ -1,0 +1,56 @@
+.opening-back {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin-bottom: 12px;
+  color: var(--workspace-accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.opening-hours-form {
+  width: min(100%, 720px);
+}
+
+.opening-days {
+  display: grid;
+}
+
+.opening-day {
+  min-width: 0;
+  padding: 9px 0 13px;
+  border-bottom: 1px solid var(--workspace-rule);
+}
+
+.opening-day legend {
+  padding: 0 10px 0 0;
+  font-weight: 700;
+}
+
+.opening-day + .opening-day {
+  margin-top: 12px;
+}
+
+.opening-time-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.opening-time-fields input {
+  min-width: 0;
+}
+
+@media (min-width: 681px) {
+  .opening-day legend {
+    float: left;
+    width: 125px;
+    padding-top: 32px;
+  }
+
+  .opening-time-fields {
+    margin-left: 125px;
+  }
+}
