@@ -55,7 +55,11 @@ export async function sessionApiRequest(
     | "admin/settings"
     | "staff"
     | `staff?${string}`
-    | `staff/${string}`,
+    | `staff/${string}`
+    | "customers"
+    | `customers?${string}`
+    | `customers/${string}`
+    | `catalog/${string}`,
   session: SessionRequest,
   {
     method = "GET",

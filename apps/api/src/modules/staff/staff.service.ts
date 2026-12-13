@@ -74,12 +74,36 @@ export class StaffService {
 
   async get(id: string) {
     const row = await this.prisma.client.staff
-      .findUnique({ where: { id }, select: profileSelect })
+      .findUnique({
+        where: { id },
+        select: {
+          ...profileSelect,
+          user: {
+            select: {
+              email: true,
+              role: true,
+              disabledAt: true,
+              updatedAt: true,
+            },
+          },
+        },
+      })
       .catch(() => {
         throw new ServiceUnavailableException('Staff profile is unavailable');
       });
     if (!row) throw new NotFoundException('Staff profile not found');
-    return toProfile(row);
+    const { user, ...profile } = row;
+    return {
+      ...toProfile(profile),
+      account: user
+        ? {
+            email: user.email,
+            role: user.role,
+            enabled: user.disabledAt === null,
+            revision: user.updatedAt.toISOString(),
+          }
+        : null,
+    };
   }
 
   create(fields: StaffFields, actorUserId: string) {

@@ -6,6 +6,8 @@ import { AuthModule } from './auth/auth.module';
 import { validateEnvironment } from './config/environment';
 import { DatabaseHealthController } from './database/database-health.controller';
 import { PrismaModule } from './database/prisma.module';
+import { CatalogModule } from './modules/catalog/catalog.module';
+import { CustomersModule } from './modules/customers/customers.module';
 import { SalonSettingsModule } from './modules/salon-settings/salon-settings.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { RedisModule } from './redis/redis.module';
@@ -22,6 +24,8 @@ import { RedisModule } from './redis/redis.module';
     AuthModule,
     SalonSettingsModule,
     StaffModule,
+    CustomersModule,
+    CatalogModule,
   ],
   controllers: [AppController, DatabaseHealthController],
   providers: [AppService],

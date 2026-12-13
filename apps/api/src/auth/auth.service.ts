@@ -9,7 +9,7 @@ import { PrismaService } from '../database/prisma.service';
 import { Prisma, SalonRole } from '../generated/prisma/client';
 import {
   hashPassword,
-  isPasswordInput,
+  isNewPassword,
   normalizeEmail,
   verifyPassword,
 } from './credentials';
@@ -29,7 +29,7 @@ export class AuthService {
   async bootstrapOwner(emailInput: unknown, password: string): Promise<void> {
     const email = normalizeEmail(emailInput);
     if (!email) throw new BadRequestException('Enter a valid owner email');
-    if (!isPasswordInput(password) || [...password].length < 15) {
+    if (!isNewPassword(password)) {
       throw new BadRequestException(
         'The owner password must have at least 15 characters and fit within 1024 bytes',
       );
@@ -143,7 +143,9 @@ export class AuthService {
       });
       // Compare the decoded timestamp as an instant. The adapter's Date
       // predicate can compare in the PostgreSQL connection's local timezone.
-      return session && session.expiresAt.getTime() > Date.now() ? session : null;
+      return session && session.expiresAt.getTime() > Date.now()
+        ? session
+        : null;
     } catch {
       throw new ServiceUnavailableException('Authentication is unavailable');
     }

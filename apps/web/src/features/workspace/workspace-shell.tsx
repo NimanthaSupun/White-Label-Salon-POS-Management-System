@@ -3,14 +3,8 @@ import type { ReactNode } from "react";
 import { SalonWordmark } from "@/components/salon-wordmark";
 import { signOut } from "@/features/auth/actions";
 import { AuthFrame } from "@/features/auth/auth-frame";
+import { roleLabels } from "@/features/auth/roles";
 import "./workspace.css";
-
-const roleLabels: Readonly<Record<string, string>> = {
-  OWNER: "Owner",
-  MANAGER: "Manager",
-  RECEPTIONIST: "Receptionist",
-  STYLIST: "Stylist",
-};
 
 export function WorkspaceShell({
   children,
@@ -20,7 +14,7 @@ export function WorkspaceShell({
   capabilities,
 }: {
   children: ReactNode;
-  section: "overview" | "settings" | "staff";
+  section: "overview" | "settings" | "staff" | "customers" | "catalog";
   email: string;
   role: string;
   capabilities: readonly string[];
@@ -48,6 +42,22 @@ export function WorkspaceShell({
               aria-current={section === "staff" ? "page" : undefined}
             >
               Staff
+            </Link>
+          )}
+          {capabilities.includes("customers:manage") && (
+            <Link
+              href="/workspace/customers"
+              aria-current={section === "customers" ? "page" : undefined}
+            >
+              Customers
+            </Link>
+          )}
+          {capabilities.includes("catalog:read") && (
+            <Link
+              href="/workspace/catalog"
+              aria-current={section === "catalog" ? "page" : undefined}
+            >
+              Service catalog
             </Link>
           )}
           {capabilities.includes("settings:write") && (
@@ -94,7 +104,11 @@ export function WorkspaceUnavailable({
     | "/workspace"
     | "/workspace/settings"
     | "/workspace/staff"
-    | `/workspace/staff/${string}`;
+    | `/workspace/staff/${string}`
+    | "/workspace/customers"
+    | `/workspace/customers/${string}`
+    | "/workspace/catalog"
+    | `/workspace/catalog/${string}`;
 }) {
   return (
     <AuthFrame>

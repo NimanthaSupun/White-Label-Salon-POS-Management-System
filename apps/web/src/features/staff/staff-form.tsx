@@ -126,7 +126,7 @@ export function ArchiveStaffForm({ profile }: { profile: StaffProfile }) {
           Archiving removes this profile from the active directory and keeps its
           history.
         </p>
-        {profile.hasLogin && (
+        {profile.account?.enabled && (
           <p>
             The linked account can still sign in after you archive the profile.
           </p>

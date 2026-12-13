@@ -1,0 +1,148 @@
+.customer-heading,
+.customer-filters,
+.customer-search,
+.customer-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.customer-heading {
+  justify-content: space-between;
+}
+
+.customer-heading h1,
+.customer-details dd {
+  overflow-wrap: anywhere;
+}
+
+.customer-directory,
+.customer-profile {
+  display: grid;
+  gap: 18px;
+}
+
+.customer-filters a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 8px 14px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 8px;
+  color: var(--workspace-muted);
+  font-size: 14px;
+}
+
+.customer-filters a:hover,
+.customer-filters a[aria-current="page"] {
+  border-color: var(--workspace-accent);
+  color: var(--workspace-accent);
+  background: var(--workspace-paper);
+}
+
+.customer-filters a[aria-current="page"] {
+  font-weight: 700;
+}
+
+.customer-search .workspace-field {
+  width: min(100%, 350px);
+}
+
+.customer-search .workspace-sign-out {
+  min-height: 47px;
+}
+
+.customer-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--workspace-accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.customer-back {
+  margin-bottom: 12px;
+}
+
+.customer-list li {
+  border-top: 1px solid var(--workspace-rule);
+}
+
+.customer-list li:last-child {
+  border-bottom: 1px solid var(--workspace-rule);
+}
+
+.customer-list a {
+  display: flex;
+  min-height: 61px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 7px;
+}
+
+.customer-list a:hover {
+  background: var(--workspace-paper);
+}
+
+.customer-list-name {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.customer-muted,
+.customer-fields label span,
+.customer-details dt {
+  color: var(--workspace-muted);
+  font-size: 14px;
+}
+
+.customer-arrow {
+  color: var(--workspace-accent);
+  font-size: 21px;
+}
+
+.customer-pagination {
+  align-items: center;
+}
+
+.customer-editor {
+  width: min(100%, 720px);
+}
+
+.customer-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.customer-fields label span {
+  font-weight: 400;
+}
+
+.customer-archive summary {
+  min-height: 44px;
+  align-content: center;
+  color: var(--workspace-accent);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.customer-archive form {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .customer-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

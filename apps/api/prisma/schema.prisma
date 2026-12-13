@@ -95,19 +95,21 @@ model StaffGrade {
 }
 
 model Staff {
-  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId          String?     @unique @map("user_id") @db.Uuid
-  gradeId         String?     @map("grade_id") @db.Uuid
-  employeeCode    String      @map("employee_code") @db.VarChar(40)
-  displayName     String      @map("display_name") @db.VarChar(160)
-  phone           String?     @db.VarChar(32)
-  hiredOn         DateTime?   @map("hired_on") @db.Date
-  canTakeBookings Boolean     @default(false) @map("can_take_bookings")
-  archivedAt      DateTime?   @map("archived_at") @db.Timestamptz(3)
-  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  user            User?       @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  grade           StaffGrade? @relation(fields: [gradeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String?         @unique @map("user_id") @db.Uuid
+  gradeId            String?         @map("grade_id") @db.Uuid
+  employeeCode       String          @map("employee_code") @db.VarChar(40)
+  displayName        String          @map("display_name") @db.VarChar(160)
+  phone              String?         @db.VarChar(32)
+  hiredOn            DateTime?       @map("hired_on") @db.Date
+  canTakeBookings    Boolean         @default(false) @map("can_take_bookings")
+  archivedAt         DateTime?       @map("archived_at") @db.Timestamptz(3)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user               User?           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  grade              StaffGrade?     @relation(fields: [gradeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  serviceAssignments StaffService[]
+  schedules          StaffSchedule[]
 
   @@index([gradeId], map: "staff_grade_idx")
   @@map("staff")
@@ -125,4 +127,73 @@ model Customer {
 
   @@index([normalizedPhone], map: "customers_phone_idx")
   @@map("customers")
+}
+
+enum ServicePriceMode {
+  FIXED
+  VARIABLE
+
+  @@map("service_price_mode")
+}
+
+model ServiceCategory {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String    @db.VarChar(100)
+  sortOrder Int       @default(0) @map("sort_order")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  services  Service[]
+
+  @@map("service_categories")
+}
+
+model Service {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId       String           @map("category_id") @db.Uuid
+  code             String           @db.VarChar(40)
+  name             String           @db.VarChar(160)
+  durationMinutes  Int              @map("duration_minutes")
+  priceMode        ServicePriceMode @default(FIXED) @map("price_mode")
+  basePrice        Decimal          @map("base_price") @db.Decimal(14, 2)
+  active           Boolean          @default(true)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  category         ServiceCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  staffAssignments StaffService[]
+
+  @@index([categoryId, active], map: "services_category_active_idx")
+  @@map("services")
+}
+
+model StaffService {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  staffId   String   @map("staff_id") @db.Uuid
+  serviceId String   @map("service_id") @db.Uuid
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  staff     Staff    @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  service   Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([staffId, serviceId], map: "staff_services_staff_service_key")
+  @@index([serviceId, active], map: "staff_services_service_active_idx")
+  @@map("staff_services")
+}
+
+model StaffSchedule {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  staffId       String    @map("staff_id") @db.Uuid
+  weekday       Int       @db.SmallInt
+  startMinute   Int       @map("start_minute") @db.SmallInt
+  endMinute     Int       @map("end_minute") @db.SmallInt
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  staff         Staff     @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([staffId, weekday, effectiveFrom], map: "staff_schedules_staff_weekday_from_idx")
+  @@map("staff_schedules")
 }

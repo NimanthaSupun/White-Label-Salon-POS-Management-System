@@ -1,4 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
+import {
+  isNewPassword,
+  maxPasswordBytes,
+  minPasswordCharacters,
+  normalizeEmail,
+} from '../../auth/credentials';
+import { SalonRole } from '../../generated/prisma/client';
 
 export type StaffFields = {
   employeeCode: string;
@@ -17,7 +24,7 @@ const fieldNames = [
 ] as const;
 const controls = /[\p{Cc}\p{Cs}]/u;
 
-function readFields(input: unknown, allowed: readonly string[]) {
+export function readFields(input: unknown, allowed: readonly string[]) {
   if (
     !input ||
     typeof input !== 'object' ||
@@ -79,12 +86,21 @@ function readStaffFields(fields: Record<string, unknown>): StaffFields {
   };
 }
 
-function readRevision(value: unknown): string {
+export function readRevision(value: unknown): string {
   if (
     typeof value !== 'string' ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
   ) {
     throw new BadRequestException('Reload the profile and try again');
+  }
+  return value;
+}
+
+function readNewPassword(value: unknown): string {
+  if (!isNewPassword(value)) {
+    throw new BadRequestException(
+      `Use at least ${minPasswordCharacters} password characters and at most ${maxPasswordBytes} bytes`,
+    );
   }
   return value;
 }
@@ -103,6 +119,56 @@ export function parseStaffUpdate(input: unknown) {
 
 export function parseStaffArchive(input: unknown) {
   return readRevision(readFields(input, ['revision']).revision);
+}
+
+export function parseStaffServiceUpdate(input: unknown) {
+  const { active, revision } = readFields(input, ['active', 'revision']);
+  if (typeof active !== 'boolean')
+    throw new BadRequestException('Choose whether the assignment is active');
+  return {
+    active,
+    revision: revision === null ? null : readRevision(revision),
+  };
+}
+
+export function parseStaffAccount(input: unknown) {
+  const {
+    email: rawEmail,
+    role,
+    password,
+    revision,
+  } = readFields(input, ['email', 'role', 'password', 'revision']);
+  const email = normalizeEmail(rawEmail);
+  if (!email) throw new BadRequestException('Enter a valid sign-in email');
+  if (
+    role !== SalonRole.MANAGER &&
+    role !== SalonRole.RECEPTIONIST &&
+    role !== SalonRole.STYLIST
+  ) {
+    throw new BadRequestException('Choose a staff role');
+  }
+  return {
+    email,
+    role,
+    password: readNewPassword(password),
+    revision: readRevision(revision),
+  };
+}
+
+export function parseStaffAccountAccess(input: unknown) {
+  const { enabled, revision } = readFields(input, ['enabled', 'revision']);
+  if (typeof enabled !== 'boolean') {
+    throw new BadRequestException('Specify whether sign-in is enabled');
+  }
+  return { enabled, revision: readRevision(revision) };
+}
+
+export function parseStaffPasswordReset(input: unknown) {
+  const { password, revision } = readFields(input, ['password', 'revision']);
+  return {
+    password: readNewPassword(password),
+    revision: readRevision(revision),
+  };
 }
 
 export function parseStaffId(value: string) {

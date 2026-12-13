@@ -5,6 +5,7 @@ const hashPattern = /^scrypt-v1\$([a-f0-9]{32})\$([a-f0-9]{128})$/;
 const dummySalt = Buffer.alloc(16);
 const keyLength = 64;
 export const maxPasswordBytes = 1024;
+export const minPasswordCharacters = 15;
 
 export function normalizeEmail(input: unknown): string | null {
   if (typeof input !== 'string') return null;
@@ -22,6 +23,10 @@ export function isPasswordInput(input: unknown): input is string {
     input.length > 0 &&
     Buffer.byteLength(input) <= maxPasswordBytes
   );
+}
+
+export function isNewPassword(input: unknown): input is string {
+  return isPasswordInput(input) && [...input].length >= minPasswordCharacters;
 }
 
 function deriveKey(password: string, salt: Buffer): Promise<Buffer> {

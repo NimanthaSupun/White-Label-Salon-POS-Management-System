@@ -179,6 +179,112 @@
   font-weight: 700;
 }
 
+.staff-account {
+  display: grid;
+  gap: 16px;
+}
+
+.staff-account h2 {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.staff-account-access {
+  width: 100%;
+  border-top: 1px solid var(--workspace-rule);
+  padding-top: 8px;
+}
+
+.staff-reset-fields {
+  width: 100%;
+}
+
+.staff-account .workspace-editor {
+  gap: 16px;
+}
+
+.staff-account-help {
+  color: var(--workspace-muted);
+  font-size: 14px;
+}
+
+.staff-account select {
+  width: 100%;
+  min-height: 47px;
+  padding: 10px 12px;
+  border: 1px solid #9c7478;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.staff-assignment-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.staff-assignment-add .workspace-field {
+  max-width: 100%;
+  flex: 1 1 260px;
+}
+
+.staff-assignment-add .workspace-primary {
+  min-height: 47px;
+}
+
+.staff-assignment-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding-block: 10px;
+  border-top: 1px solid var(--workspace-rule);
+}
+
+.staff-assignment-list li:last-child {
+  border-bottom: 1px solid var(--workspace-rule);
+}
+
+.staff-assignment-list .staff-identity {
+  min-width: 0;
+}
+
+.staff-hours-list > li,
+.staff-hours-add,
+.staff-hours-history {
+  padding-top: 12px;
+  border-top: 1px solid var(--workspace-rule);
+}
+
+.staff-hours-list > li + li {
+  margin-top: 12px;
+}
+
+.staff-hours-controls summary,
+.staff-hours-history summary {
+  display: list-item;
+  min-height: 44px;
+  align-content: center;
+  color: var(--workspace-accent);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.staff-hours-controls form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.staff-hours-fields {
+  align-items: start;
+}
+
 @media (max-width: 560px) {
   .staff-fields {
     grid-template-columns: minmax(0, 1fr);

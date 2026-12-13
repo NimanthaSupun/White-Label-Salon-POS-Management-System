@@ -21,6 +21,8 @@ export default async function Workspace({
 
   const canEditSettings = session.capabilities.includes("settings:write");
   const canManageStaff = session.capabilities.includes("staff:manage");
+  const canManageCustomers = session.capabilities.includes("customers:manage");
+  const canReadCatalog = session.capabilities.includes("catalog:read");
   return (
     <WorkspaceShell
       section="overview"
@@ -32,7 +34,7 @@ export default async function Workspace({
         <h1>Overview</h1>
         <p>
           {canManageStaff
-            ? "Manage your team and salon settings."
+            ? "Manage your team, customers, and salon settings."
             : "You’re signed in to the staff workspace."}
         </p>
       </div>
@@ -51,12 +53,40 @@ export default async function Workspace({
           Only the salon owner can manage staff profiles.
         </p>
       )}
+      {params.notice === "customers-access" && (
+        <p className="workspace-notice" role="status">
+          Your role does not have access to the customer directory.
+        </p>
+      )}
+      {params.notice === "catalog-access" && (
+        <p className="workspace-notice" role="status">
+          Your role does not have access to the service catalog.
+        </p>
+      )}
       <div className="workspace-links">
+        {canManageCustomers && (
+          <Link href="/workspace/customers" className="workspace-settings-link">
+            <span>
+              <strong>Customers</strong>
+              <span>Find and manage customer profiles.</span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
         {canManageStaff && (
           <Link href="/workspace/staff" className="workspace-settings-link">
             <span>
               <strong>Staff</strong>
               <span>View and manage staff profiles.</span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+        {canReadCatalog && (
+          <Link href="/workspace/catalog" className="workspace-settings-link">
+            <span>
+              <strong>Service catalog</strong>
+              <span>Browse service categories, durations, and prices.</span>
             </span>
             <span aria-hidden="true">→</span>
           </Link>
