@@ -3,6 +3,25 @@ export const checkoutIdPattern =
   /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const checkoutCustomerCookie = "checkout_customer_search";
 export const checkoutLineCookie = "checkout_line_draft";
+export const paymentCookie = "checkout_payment";
+
+export const tenders = [
+  { method: "CASH", label: "Cash", amount: "cash", detail: "cashTendered" },
+  { method: "CARD", label: "Card", amount: "card", detail: "cardReference" },
+  {
+    method: "BANK_TRANSFER",
+    label: "Bank transfer",
+    amount: "bank",
+    detail: "bankReference",
+  },
+] as const;
+export const paymentAmountPattern = "[0-9]{1,12}([.][0-9]{1,2})?";
+type PaymentMethod = (typeof tenders)[number]["method"];
+export type PaymentAttempt = {
+  revision: string;
+  requestId: string;
+  values: Record<string, string>;
+};
 
 export type ItemKind = "service" | "product";
 export type CheckoutSummary = {
@@ -12,6 +31,10 @@ export type CheckoutSummary = {
   customerName: string | null;
   revision: string;
   currency: string;
+  status: "DRAFT" | "POSTED";
+  total: string | null;
+  receiptNumber: string | null;
+  postedAt: string | null;
 };
 export type CheckoutLine = {
   id: string;
@@ -30,6 +53,13 @@ export type CheckoutDraft = CheckoutSummary & {
   subtotal: string;
   unpriced: number;
   lines: CheckoutLine[];
+  payments: {
+    method: PaymentMethod;
+    amount: string;
+    cashTendered: string | null;
+    change: string | null;
+    reference: string | null;
+  }[];
 };
 export type CheckoutStaff = {
   id: string;
@@ -81,6 +111,18 @@ const errors: Readonly<Record<string, string>> = {
   checkout_total: "This draft exceeds the maximum subtotal.",
   checkout_request:
     "This request was already used. Review the draft before trying again.",
+  checkout_incomplete:
+    "Add items and finish pricing the cart before taking payment.",
+  checkout_stock:
+    "There isn’t enough retail stock to post this sale. Review the cart and stock levels.",
+  checkout_retail_changed:
+    "A retail item changed. Review the cart before taking payment.",
+  payment_fields:
+    "Check the amounts and payment references. Use up to two decimal places.",
+  payment_save:
+    "Couldn’t confirm the sale. Check this checkout before collecting any further payment.",
+  payment_cash: "Cash received must cover the cash portion of the sale.",
+  payment_balance: "The payment amounts must add up to the sale total.",
 };
 
 export function checkoutError(code: unknown) {

@@ -17,6 +17,7 @@ import { AppointmentBookingService } from '../src/modules/appointments/appointme
 import { AppointmentCalendarService } from '../src/modules/appointments/appointment-calendar.service';
 import { AppointmentRescheduleService } from '../src/modules/appointments/appointment-reschedule.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
+import { SalePostingService } from '../src/modules/checkout/sale-posting.service';
 import { CheckoutService } from '../src/modules/checkout/checkout.service';
 import { RetailCatalogService } from '../src/modules/catalog/retail-catalog.service';
 import { CustomersService } from '../src/modules/customers/customers.service';
@@ -102,6 +103,7 @@ describe('Authentication (e2e)', () => {
   };
   const receiving = { create: jest.fn(), addLine: jest.fn(), post: jest.fn() };
   const stock = { movements: jest.fn(), lowStock: jest.fn() };
+  const posting = { post: jest.fn() };
   const checkout = {
     create: jest.fn(),
     fromAppointment: jest.fn(),
@@ -149,6 +151,8 @@ describe('Authentication (e2e)', () => {
       .useValue(stock)
       .overrideProvider(CheckoutService)
       .useValue(checkout)
+      .overrideProvider(SalePostingService)
+      .useValue(posting)
       .overrideProvider(AppointmentAvailabilityService)
       .useValue(availability)
       .overrideProvider(AppointmentBookingService)
@@ -201,6 +205,9 @@ describe('Authentication (e2e)', () => {
     receiving.addLine.mockReset().mockResolvedValue({ id: customerId });
     receiving.post.mockReset().mockResolvedValue({ id: customerId });
     stock.movements.mockReset().mockResolvedValue({ items: [] });
+    posting.post
+      .mockReset()
+      .mockResolvedValue({ id: customerId, receiptNumber: 'POS-000001' });
     checkout.create.mockReset().mockResolvedValue({ id: customerId });
     checkout.fromAppointment.mockReset().mockResolvedValue({ id: customerId });
     checkout.addLine.mockReset().mockResolvedValue({ id: customerId });
@@ -271,6 +278,7 @@ describe('Authentication (e2e)', () => {
           'inventory:read',
           'inventory:receive',
           'checkout:draft',
+          'checkout:post',
           'appointments:availability',
           'appointments:create',
           'appointments:read',
@@ -1458,5 +1466,65 @@ describe('Authentication (e2e)', () => {
     });
     await sign(`${url}/from-appointment/${customerId}`).expect(200);
     expect(checkout.fromAppointment).toHaveBeenCalledWith(customerId, user.id);
+  });
+
+  it('authorizes and validates sale posting at the HTTP boundary', async () => {
+    const url = `/api/v1/sales/${customerId}/post`;
+    const post = () =>
+      request(app.getHttpServer()).post(url).set('Origin', origin);
+    const sign = () =>
+      post().set('Cookie', cookie).set('X-CSRF-Token', csrfToken);
+    const payload = {
+      requestId: customerId,
+      revision: customer.revision,
+      payments: [
+        { method: 'CASH', amount: '20', cashTendered: '30' },
+        { method: 'CARD', amount: '10.50', reference: 'TERM-123' },
+      ],
+    };
+    await post().send(payload).expect(401);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.STYLIST },
+    });
+    await sign().send(payload).expect(403);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.RECEPTIONIST },
+    });
+    await post().set('Cookie', cookie).send(payload).expect(403);
+    for (const payments of [
+      [payload.payments[0], payload.payments[0]],
+      [{ ...payload.payments[1], reference: '4111-1111-1111-1111' }],
+      [{ ...payload.payments[1], cardNumber: '4111111111111111' }],
+      [{ method: 'CASH', amount: '0' }],
+    ]) {
+      await sign()
+        .send({ ...payload, payments })
+        .expect(400);
+    }
+    expect(posting.post).not.toHaveBeenCalled();
+    await sign().send(payload).expect('Cache-Control', 'no-store').expect(200);
+    expect(posting.post).toHaveBeenCalledWith(
+      customerId,
+      {
+        ...payload,
+        payments: [
+          {
+            method: 'CARD',
+            amount: '10.50',
+            cashTendered: null,
+            reference: 'TERM-123',
+          },
+          {
+            method: 'CASH',
+            amount: '20.00',
+            cashTendered: '30.00',
+            reference: null,
+          },
+        ],
+      },
+      user.id,
+    );
   });
 });

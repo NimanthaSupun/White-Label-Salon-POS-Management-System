@@ -94,9 +94,79 @@ export function readDraftRevision(input: unknown) {
   return revision(body(input, ['revision']).revision);
 }
 
-export function readDraftList(input: unknown) {
-  const { page = '1' } = body(input, ['page']);
+export function readDraftList(input: unknown): {
+  page: number;
+  status: 'DRAFT' | 'POSTED';
+} {
+  const { page = '1', status = 'DRAFT' } = body(input, ['page', 'status']);
   if (typeof page !== 'string' || !/^[1-9]\d{0,5}$/.test(page))
     throw new BadRequestException('Choose a valid page');
-  return Number(page);
+  if (status !== 'DRAFT' && status !== 'POSTED')
+    throw new BadRequestException('Choose draft or posted sales');
+  return { page: Number(page), status };
+}
+
+function money(value: unknown) {
+  if (typeof value !== 'string' || !/^\d{1,12}(?:\.\d{1,2})?$/.test(value))
+    throw new BadRequestException(
+      'Enter payment amounts with up to two decimal places',
+    );
+  const [whole, fraction = ''] = value.split('.');
+  return `${whole.replace(/^0+(?=\d)/, '')}.${fraction.padEnd(2, '0')}`;
+}
+
+function payment(input: unknown): {
+  method: 'CASH' | 'CARD' | 'BANK_TRANSFER';
+  amount: string;
+  cashTendered: string | null;
+  reference: string | null;
+} {
+  const {
+    method,
+    amount: value,
+    cashTendered,
+    reference,
+  } = body(input, ['method', 'amount', 'cashTendered', 'reference']);
+  if (method !== 'CASH' && method !== 'CARD' && method !== 'BANK_TRANSFER')
+    throw new BadRequestException('Choose a supported payment method');
+  const amount = money(value);
+  if (amount === '0.00')
+    throw new BadRequestException('Use positive payment amounts');
+  if (method === 'CASH') {
+    if (reference !== undefined)
+      throw new BadRequestException('Cash uses a tendered amount');
+    return {
+      method,
+      amount,
+      cashTendered: cashTendered === undefined ? amount : money(cashTendered),
+      reference: null,
+    };
+  }
+  if (
+    cashTendered !== undefined ||
+    typeof reference !== 'string' ||
+    !/^[A-Za-z0-9][A-Za-z0-9._/-]{4,39}$/.test(reference) ||
+    /\d{13,}/.test(reference.replace(/[._/-]/g, ''))
+  ) {
+    throw new BadRequestException(
+      'Enter a terminal or bank transaction reference of 5 to 40 characters',
+    );
+  }
+  return { method, amount, cashTendered: null, reference };
+}
+
+export function readSalePost(input: unknown) {
+  const data = body(input, ['requestId', 'revision', 'payments']);
+  if (!Array.isArray(data.payments) || data.payments.length > 3)
+    throw new BadRequestException('Enter up to three payment methods');
+  const payments = data.payments
+    .map(payment)
+    .sort((a, b) => a.method.localeCompare(b.method));
+  if (new Set(payments.map(({ method }) => method)).size !== payments.length)
+    throw new BadRequestException('Enter one amount per payment method');
+  return {
+    requestId: checkoutId(data.requestId),
+    revision: revision(data.revision),
+    payments,
+  };
 }

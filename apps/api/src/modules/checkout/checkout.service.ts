@@ -14,6 +14,13 @@ import type {
   readLineUpdate,
 } from './checkout.dto';
 
+import {
+  lineAmount,
+  saleNumber,
+  subtotal,
+  type LineValue,
+} from './sale-amounts';
+
 const pageSize = 20;
 const maxLines = 50;
 const maxSubtotal = new Prisma.Decimal('999999999999.99');
@@ -23,10 +30,19 @@ const headerSelect = {
   customerId: true,
   updatedAt: true,
   currency: true,
+  status: true,
+  total: true,
+  receiptNumber: true,
+  postedAt: true,
+  customerNameSnapshot: true,
   customer: { select: { displayName: true } },
 } satisfies Prisma.SaleSelect;
 const select = {
   ...headerSelect,
+  payments: {
+    orderBy: { method: 'asc' },
+    select: { method: true, amount: true, cashTendered: true, reference: true },
+  },
   lines: {
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: {
@@ -35,6 +51,7 @@ const select = {
       productId: true,
       appointmentServiceId: true,
       staffId: true,
+      staffNameSnapshot: true,
       requestHash: true,
       quantity: true,
       unitPrice: true,
@@ -48,8 +65,6 @@ const select = {
 
 type Draft = Prisma.SaleGetPayload<{ select: typeof select }>;
 type Header = Prisma.SaleGetPayload<{ select: typeof headerSelect }>;
-type LineValue = { quantity: Prisma.Decimal; unitPrice: Prisma.Decimal | null };
-
 function summary({
   id,
   appointmentId,
@@ -57,36 +72,40 @@ function summary({
   currency,
   customer,
   updatedAt,
+  status,
+  total,
+  receiptNumber,
+  postedAt,
+  customerNameSnapshot,
 }: Header) {
   return {
     id,
     appointmentId,
     customerId,
     currency,
-    customerName: customer?.displayName ?? null,
+    customerName:
+      status === 'POSTED'
+        ? customerNameSnapshot
+        : (customer?.displayName ?? null),
+    status,
+    total: total?.toFixed(2) ?? null,
+    receiptNumber: saleNumber(receiptNumber),
+    postedAt,
     revision: updatedAt.toISOString(),
   };
 }
 
-function lineAmount(line: LineValue) {
-  return (
-    line.unitPrice
-      ?.times(line.quantity)
-      .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) ?? null
-  );
-}
-
-function subtotal(lines: LineValue[]) {
-  return lines.reduce(
-    (value, line) => value.plus(lineAmount(line) ?? 0),
-    new Prisma.Decimal(0),
-  );
-}
-
-function toDraft({ lines, ...header }: Draft) {
+function toDraft({ lines, payments, ...header }: Draft) {
   return {
     ...summary(header),
     subtotal: subtotal(lines).toFixed(2),
+    payments: payments.map(({ method, amount, cashTendered, reference }) => ({
+      method,
+      amount: amount.toFixed(2),
+      cashTendered: cashTendered?.toFixed(2) ?? null,
+      change: cashTendered?.minus(amount).toFixed(2) ?? null,
+      reference,
+    })),
     unpriced: lines.filter((line) => line.unitPrice === null).length,
     lines: lines.map((line) => ({
       id: line.id,
@@ -94,7 +113,10 @@ function toDraft({ lines, ...header }: Draft) {
       name: line.nameSnapshot,
       unit: line.unitSnapshot,
       staffId: line.staffId,
-      staffName: line.staff?.displayName ?? null,
+      staffName:
+        header.status === 'POSTED'
+          ? line.staffNameSnapshot
+          : (line.staff?.displayName ?? null),
       fromAppointment: line.appointmentServiceId !== null,
       quantity: line.quantity.toFixed(line.serviceId ? 0 : 3),
       variablePrice: line.variablePrice,
@@ -117,10 +139,10 @@ function checkSubtotal(lines: LineValue[]) {
 export class CheckoutService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(page: number) {
+  async list(page: number, status: 'DRAFT' | 'POSTED' = 'DRAFT') {
     const rows = await this.prisma.client.sale
       .findMany({
-        where: { status: 'DRAFT' },
+        where: { status },
         select: headerSelect,
         orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * pageSize,
@@ -398,10 +420,12 @@ export class CheckoutService {
         async (tx) => {
           await tx.$queryRaw`SELECT id FROM sales WHERE id = ${id}::uuid FOR UPDATE`;
           const draft = await tx.sale.findUnique({
-            where: { id, status: 'DRAFT' },
+            where: { id },
             select,
           });
           if (!draft) throw new NotFoundException('Checkout draft not found');
+          if (draft.status !== 'DRAFT')
+            throw conflict('checkout_posted', 'This sale already posted');
           return change(tx, draft);
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },

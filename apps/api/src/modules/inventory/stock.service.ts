@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
+import { saleNumber } from '../checkout/sale-amounts';
 import { receiptNumber } from './goods-receipts.service';
 import type { parseLowStockList, parseMovementList } from './inventory.dto';
 
@@ -79,7 +80,7 @@ export class StockService {
             : null;
           if (productId && !product)
             throw new NotFoundException('Product not found');
-          const where = { productId, line: { location: { kind: retailKind } } };
+          const where = { productId, location: { kind: retailKind } };
           const rows = await tx.stockMovement.findMany({
             where,
             orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
@@ -91,12 +92,20 @@ export class StockService {
               quantityDelta: true,
               occurredAt: true,
               kind: true,
+              location: { select: { name: true } },
+              saleLine: {
+                select: {
+                  nameSnapshot: true,
+                  unitSnapshot: true,
+                  product: { select: { sku: true } },
+                  sale: { select: { id: true, receiptNumber: true } },
+                },
+              },
               line: {
                 select: {
                   productNameSnapshot: true,
                   skuSnapshot: true,
                   unitSnapshot: true,
-                  location: { select: { name: true } },
                   receipt: { select: { id: true, receiptNumber: true } },
                 },
               },
@@ -119,14 +128,21 @@ export class StockService {
               id: row.id,
               kind: row.kind,
               productId: row.productId,
-              productName: row.line.productNameSnapshot,
-              sku: row.line.skuSnapshot,
-              unit: row.line.unitSnapshot,
-              location: row.line.location.name,
+              productName:
+                row.line?.productNameSnapshot ?? row.saleLine!.nameSnapshot,
+              sku: row.line?.skuSnapshot ?? row.saleLine!.product!.sku,
+              unit: row.line?.unitSnapshot ?? row.saleLine!.unitSnapshot,
+              location: row.location.name,
               quantity: row.quantityDelta.toFixed(3),
               occurredAt: row.occurredAt,
-              receiptId: row.line.receipt.id,
-              receiptNumber: receiptNumber(row.line.receipt.receiptNumber),
+              receiptId: row.line?.receipt.id ?? null,
+              receiptNumber: receiptNumber(
+                row.line?.receipt.receiptNumber ?? null,
+              ),
+              saleId: row.saleLine?.sale.id ?? null,
+              saleReceiptNumber: saleNumber(
+                row.saleLine?.sale.receiptNumber ?? null,
+              ),
             })),
           };
         },

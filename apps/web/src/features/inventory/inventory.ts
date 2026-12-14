@@ -59,8 +59,10 @@ export type MovementPage = {
     location: string;
     quantity: string;
     occurredAt: string;
-    receiptId: string;
-    receiptNumber: string;
+    receiptId: string | null;
+    receiptNumber: string | null;
+    saleId: string | null;
+    saleReceiptNumber: string | null;
   }[];
 };
 

@@ -1,0 +1,106 @@
+import Link from "next/link";
+import { formatCatalogPrice } from "@/features/catalog/catalog";
+import { checkoutPath, tenders, type CheckoutDraft } from "./checkout";
+
+const salonTime = new Intl.DateTimeFormat("en-LK", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Colombo",
+});
+
+export function PostedReceipt({ sale }: { sale: CheckoutDraft }) {
+  const format = (amount: string) => formatCatalogPrice(sale.currency, amount);
+  return (
+    <>
+      <Link
+        className="catalog-link catalog-back"
+        href={`${checkoutPath}?status=posted`}
+      >
+        ← Posted sales
+      </Link>
+      <div className="workspace-heading catalog-heading">
+        <div>
+          <h1>Receipt {sale.receiptNumber}</h1>
+          <p>
+            {sale.customerName ?? "Walk-in"}
+            {sale.postedAt && ` · ${salonTime.format(new Date(sale.postedAt))}`}
+          </p>
+          {sale.appointmentId && (
+            <Link
+              className="catalog-link"
+              href={`/workspace/appointments/${sale.appointmentId}`}
+            >
+              View linked appointment
+            </Link>
+          )}
+        </div>
+      </div>
+      <div className="checkout-layout">
+        <section
+          className="workspace-panel workspace-editor checkout-cart catalog-editor"
+          aria-labelledby="receipt-items"
+        >
+          <h2 id="receipt-items">Items</h2>
+          <ul>
+            {sale.lines.map((line) => (
+              <li key={line.id} className="checkout-line">
+                <div className="checkout-line-heading">
+                  <strong>{line.name}</strong>
+                  <strong>
+                    {line.lineTotal !== null && format(line.lineTotal)}
+                  </strong>
+                </div>
+                <p className="catalog-muted">
+                  {line.quantity} {line.unit}
+                  {line.unitPrice !== null &&
+                    ` · ${format(line.unitPrice)} per ${line.unit}`}
+                  {line.staffName && ` · ${line.staffName}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <div className="checkout-summary">
+            <span>Total</span>
+            <strong>{sale.total !== null && format(sale.total)}</strong>
+          </div>
+        </section>
+        <section
+          className="workspace-panel workspace-editor checkout-cart catalog-editor"
+          aria-labelledby="receipt-payments"
+        >
+          <h2 id="receipt-payments">Payments</h2>
+          {sale.payments.length ? (
+            <ul>
+              {sale.payments.map((payment) => (
+                <li key={payment.method} className="checkout-line">
+                  <div className="checkout-line-heading">
+                    <strong>
+                      {
+                        tenders.find(({ method }) => method === payment.method)
+                          ?.label
+                      }
+                    </strong>
+                    <strong>{format(payment.amount)}</strong>
+                  </div>
+                  {payment.cashTendered !== null && payment.change !== null && (
+                    <p className="catalog-muted">
+                      Cash received {format(payment.cashTendered)} · Change{" "}
+                      {format(payment.change)}
+                    </p>
+                  )}
+                  {payment.reference && (
+                    <p className="catalog-muted">
+                      Reference {payment.reference}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No payment was due.</p>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

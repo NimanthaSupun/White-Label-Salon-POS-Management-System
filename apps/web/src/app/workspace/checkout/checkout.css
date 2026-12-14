@@ -63,3 +63,31 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.checkout-payment-form {
+  display: grid;
+  gap: 16px;
+}
+
+.checkout-payment-form button {
+  justify-self: start;
+}
+
+.checkout-payment-method {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--workspace-rule);
+}
+
+.checkout-payment-method legend {
+  padding-inline: 4px;
+  font-weight: 700;
+}
+
+@media (max-width: 620px) {
+  .checkout-payment-method {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

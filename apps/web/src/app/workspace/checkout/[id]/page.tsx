@@ -25,6 +25,7 @@ import {
   type CheckoutStaff,
   type LineDraft,
 } from "@/features/checkout/checkout";
+import { PostedReceipt } from "@/features/checkout/posted-receipt";
 import { readCustomers } from "@/features/customers/customer-access";
 import type { CustomerPage } from "@/features/customers/customers";
 import { inventorySearch } from "@/features/inventory/inventory";
@@ -55,6 +56,13 @@ export default async function CheckoutCart({
   );
   if (result.status === "missing") notFound();
   const draft = result.status === "ready" ? result.data : null;
+  if (draft?.status === "POSTED") {
+    return (
+      <WorkspaceShell section="checkout" {...access.session}>
+        <PostedReceipt sale={draft} />
+      </WorkspaceShell>
+    );
+  }
   const kind = query.kind === "product" ? "product" : "service";
   const q = inventorySearch(query.q);
   const [catalog, staff, savedSearch, staged] = await Promise.all([
@@ -200,6 +208,13 @@ export default async function CheckoutCart({
                 {formatCatalogPrice(draft.currency, draft.subtotal)}
               </strong>
             </div>
+            {draft.lines.length > 0 &&
+              draft.unpriced === 0 &&
+              access.session.capabilities.includes("checkout:post") && (
+                <Link className="workspace-primary" href={`${path}/payment`}>
+                  Take payment
+                </Link>
+              )}
             {draft.unpriced > 0 && (
               <p className="catalog-muted">
                 {draft.unpriced}{" "}

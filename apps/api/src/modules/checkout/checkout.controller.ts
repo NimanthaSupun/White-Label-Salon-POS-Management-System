@@ -20,18 +20,24 @@ import {
   readDraftRevision,
   readLineCreate,
   readLineUpdate,
+  readSalePost,
 } from './checkout.dto';
 import { CheckoutService } from './checkout.service';
+import { SalePostingService } from './sale-posting.service';
 
 @Controller('sales')
 @RequireCapability('checkout:draft')
 export class CheckoutController {
-  constructor(private readonly checkout: CheckoutService) {}
+  constructor(
+    private readonly checkout: CheckoutService,
+    private readonly posting: SalePostingService,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
   list(@Query() query: unknown) {
-    return this.checkout.list(readDraftList(query));
+    const { page, status } = readDraftList(query);
+    return this.checkout.list(page, status);
   }
 
   @Get('staff-options')
@@ -106,6 +112,22 @@ export class CheckoutController {
       checkoutId(id),
       checkoutId(lineId),
       readDraftRevision(body),
+    );
+  }
+
+  @Post(':id/post')
+  @RequireCapability('checkout:post')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  postSale(
+    @Req() request: AuthRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.posting.post(
+      checkoutId(id),
+      readSalePost(body),
+      authenticatedSession(request).user.id,
     );
   }
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { checkoutPath } from "@/features/checkout/checkout";
 import {
   activeProducts,
   inventoryAccess,
@@ -128,18 +129,34 @@ export default async function Stock({
                       </div>
                       <div>
                         <strong>
-                          +{movement.quantity} {movement.unit}
+                          {movement.quantity.startsWith("-") ? "" : "+"}
+                          {movement.quantity} {movement.unit}
                         </strong>
                         <p className="catalog-muted">
                           {salonTime.format(new Date(movement.occurredAt))}
                         </p>
                       </div>
-                      <Link
-                        className="catalog-link"
-                        href={`${receivingPath}/${movement.receiptId}`}
-                      >
-                        {movement.receiptNumber}
-                      </Link>
+                      {movement.receiptId && (
+                        <Link
+                          className="catalog-link"
+                          href={`${receivingPath}/${movement.receiptId}`}
+                        >
+                          {movement.receiptNumber}
+                        </Link>
+                      )}
+                      {movement.saleId &&
+                        (access.session.capabilities.includes(
+                          "checkout:draft",
+                        ) ? (
+                          <Link
+                            className="catalog-link"
+                            href={`${checkoutPath}/${movement.saleId}`}
+                          >
+                            {movement.saleReceiptNumber}
+                          </Link>
+                        ) : (
+                          <span>{movement.saleReceiptNumber}</span>
+                        ))}
                     </li>
                   ))}
                 </ul>

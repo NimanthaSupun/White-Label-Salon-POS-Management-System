@@ -1,0 +1,369 @@
+import { createHash } from 'node:crypto';
+import {
+  ConflictException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { PrismaService } from '../../database/prisma.service';
+import { Prisma } from '../../generated/prisma/client';
+import type { readSalePost } from './checkout.dto';
+import { saleNumber, subtotal } from './sale-amounts';
+
+const select = {
+  id: true,
+  status: true,
+  updatedAt: true,
+  customerId: true,
+  appointmentId: true,
+  receiptNumber: true,
+  postRequestId: true,
+  postRequestHash: true,
+  lines: {
+    orderBy: { id: 'asc' },
+    select: {
+      id: true,
+      productId: true,
+      serviceId: true,
+      appointmentServiceId: true,
+      staffId: true,
+      quantity: true,
+      unitPrice: true,
+      unitSnapshot: true,
+      nameSnapshot: true,
+    },
+  },
+} satisfies Prisma.SaleSelect;
+type Draft = Prisma.SaleGetPayload<{ select: typeof select }>;
+type Post = ReturnType<typeof readSalePost>;
+
+function conflict(code: string, message: string) {
+  return new ConflictException({ code, message });
+}
+
+function ids(values: (string | null)[]) {
+  return [...new Set(values.filter((id): id is string => id !== null))];
+}
+
+function uuidList(values: string[]) {
+  return Prisma.join(values.map((value) => Prisma.sql`${value}::uuid`));
+}
+
+function checkPayments(total: Prisma.Decimal, payments: Post['payments']) {
+  let paid = new Prisma.Decimal(0);
+  for (const { amount, cashTendered } of payments) {
+    if (cashTendered !== null && new Prisma.Decimal(cashTendered).lt(amount))
+      throw conflict(
+        'payment_cash',
+        'Cash tendered must cover the cash payment',
+      );
+    paid = paid.plus(amount);
+  }
+  if (!paid.eq(total))
+    throw conflict(
+      'payment_balance',
+      'Payments must exactly equal the sale total',
+    );
+}
+
+@Injectable()
+export class SalePostingService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async post(id: string, input: Post, actor: string) {
+    const digest = createHash('sha256')
+      .update(
+        JSON.stringify({ revision: input.revision, payments: input.payments }),
+      )
+      .digest('hex');
+    try {
+      return await this.prisma.client.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM sales WHERE id = ${id}::uuid FOR UPDATE`;
+          const draft = await tx.sale.findUnique({ where: { id }, select });
+          if (!draft) throw new NotFoundException('Checkout draft not found');
+          if (draft.status === 'POSTED') {
+            if (
+              draft.postRequestId === input.requestId &&
+              draft.postRequestHash === digest
+            )
+              return { id, receiptNumber: saleNumber(draft.receiptNumber) };
+            throw conflict('checkout_posted', 'This sale already posted');
+          }
+          if (draft.updatedAt.toISOString() !== input.revision)
+            throw conflict(
+              'checkout_stale',
+              'The draft changed. Review it before posting',
+            );
+          if (
+            !draft.lines.length ||
+            draft.lines.some((line) => line.unitPrice === null)
+          )
+            throw conflict(
+              'checkout_incomplete',
+              'Add items and price every service before posting',
+            );
+          const total = subtotal(draft.lines);
+          checkPayments(total, input.payments);
+          await this.verifyServices(tx, draft);
+          const customer = await this.snapshotCustomer(tx, draft);
+          const people = await this.snapshotStaff(tx, draft);
+          const locationId = await this.checkStock(tx, draft);
+
+          for (const line of draft.lines) {
+            await tx.saleLine.update({
+              where: { id: line.id },
+              data: {
+                stockLocationId: line.productId ? locationId : null,
+                staffNameSnapshot: line.staffId
+                  ? people.get(line.staffId)
+                  : null,
+              },
+            });
+          }
+          const [sequence] = await tx.$queryRaw<
+            { value: bigint }[]
+          >`SELECT nextval('sale_receipt_number_seq') AS value`;
+          const postedAt = new Date(
+            Math.max(Date.now(), draft.updatedAt.getTime() + 1),
+          );
+          await tx.sale.update({
+            where: { id },
+            data: {
+              status: 'POSTED',
+              receiptNumber: sequence.value,
+              total,
+              customerNameSnapshot: customer,
+              postedAt,
+              updatedAt: postedAt,
+              postedByUserId: actor,
+              postRequestId: input.requestId,
+              postRequestHash: digest,
+            },
+          });
+          if (input.payments.length)
+            await tx.payment.createMany({
+              data: input.payments.map((payment) => ({
+                ...payment,
+                saleId: id,
+              })),
+            });
+          if (locationId)
+            await tx.stockMovement.createMany({
+              data: draft.lines.flatMap((line) =>
+                line.productId
+                  ? [
+                      {
+                        productId: line.productId,
+                        locationId,
+                        kind: 'SALE',
+                        quantityDelta: line.quantity.negated(),
+                        saleLineId: line.id,
+                        occurredAt: postedAt,
+                        actorUserId: actor,
+                      },
+                    ]
+                  : [],
+              ),
+            });
+          const receiptNumber = saleNumber(sequence.value);
+          await tx.auditEvent.create({
+            data: {
+              actorUserId: actor,
+              action: 'sale.posted',
+              targetType: 'Sale',
+              targetId: id,
+              changes: {
+                receiptNumber,
+                total: total.toFixed(2),
+                methods: input.payments.map(({ method }) => method),
+              },
+            },
+          });
+          return { id, receiptNumber };
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+          timeout: 15000,
+        },
+      );
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw conflict(
+          'checkout_request',
+          'This posting request is already in use',
+        );
+      throw new ServiceUnavailableException('Could not confirm sale posting');
+    }
+  }
+
+  private async verifyServices(tx: Prisma.TransactionClient, draft: Draft) {
+    if (draft.appointmentId) {
+      const appointment = await tx.appointment.findUnique({
+        where: { id: draft.appointmentId },
+        select: {
+          status: true,
+          customerId: true,
+          services: {
+            select: {
+              id: true,
+              serviceId: true,
+              staffId: true,
+              quotedPrice: true,
+            },
+          },
+        },
+      });
+      const linked = new Map(
+        draft.lines
+          .filter((line) => line.appointmentServiceId)
+          .map((line) => [line.appointmentServiceId, line]),
+      );
+      if (
+        appointment?.status !== 'COMPLETED' ||
+        appointment.customerId !== draft.customerId ||
+        appointment.services.length !== linked.size ||
+        appointment.services.some((service) => {
+          const line = linked.get(service.id);
+          return (
+            !line ||
+            service.serviceId !== line.serviceId ||
+            service.staffId !== line.staffId ||
+            !line.quantity.eq(1) ||
+            (service.quotedPrice !== null &&
+              !line.unitPrice?.eq(service.quotedPrice))
+          );
+        })
+      )
+        throw conflict(
+          'checkout_linked',
+          'The completed appointment must match this draft',
+        );
+    }
+
+    const manualServices = ids(
+      draft.lines
+        .filter((line) => !line.appointmentServiceId)
+        .map((line) => line.serviceId),
+    );
+    if (!manualServices.length) return;
+    // Match catalog writes by locking categories before their services.
+    await tx.$queryRaw`SELECT id FROM service_categories WHERE id IN (
+      SELECT category_id FROM services WHERE id IN (${uuidList(manualServices)})
+    ) ORDER BY id FOR SHARE`;
+    const active = await tx.$queryRaw<{ id: string }[]>`
+      SELECT s.id FROM services s JOIN service_categories c ON c.id = s.category_id
+      WHERE s.id IN (${uuidList(manualServices)}) AND s.active AND c.active ORDER BY s.id FOR SHARE OF s
+    `;
+    if (active.length !== manualServices.length)
+      throw conflict(
+        'checkout_item',
+        'Remove inactive services before posting',
+      );
+  }
+
+  private async snapshotCustomer(tx: Prisma.TransactionClient, draft: Draft) {
+    if (!draft.customerId) return null;
+    const [row] = await tx.$queryRaw<
+      { name: string; archivedAt: Date | null }[]
+    >`
+      SELECT display_name AS name, archived_at AS "archivedAt" FROM customers WHERE id = ${draft.customerId}::uuid FOR SHARE
+    `;
+    if (!row || (!draft.appointmentId && row.archivedAt))
+      throw conflict(
+        'checkout_customer',
+        'Select an active customer or walk-in before posting',
+      );
+    return row.name;
+  }
+
+  private async snapshotStaff(tx: Prisma.TransactionClient, draft: Draft) {
+    const staffIds = ids(draft.lines.map((line) => line.staffId));
+    const rows = staffIds.length
+      ? await tx.$queryRaw<
+          { id: string; name: string; archivedAt: Date | null }[]
+        >`
+      SELECT id, display_name AS name, archived_at AS "archivedAt" FROM staff
+      WHERE id IN (${uuidList(staffIds)}) ORDER BY id FOR SHARE
+    `
+      : [];
+    const staff = new Map(rows.map((row) => [row.id, row]));
+    if (
+      draft.lines.some(
+        (line) =>
+          !line.appointmentServiceId &&
+          line.staffId &&
+          staff.get(line.staffId)?.archivedAt !== null,
+      )
+    )
+      throw conflict(
+        'checkout_staff',
+        'Choose active staff for unlinked lines before posting',
+      );
+    return new Map(rows.map(({ id, name }) => [id, name]));
+  }
+
+  private async checkStock(tx: Prisma.TransactionClient, draft: Draft) {
+    const products = ids(draft.lines.map((line) => line.productId));
+    if (!products.length) return null;
+    const items = await tx.$queryRaw<
+      { id: string; unit: string; active: boolean }[]
+    >`
+      SELECT id, unit, active FROM products WHERE id IN (${uuidList(products)}) ORDER BY id FOR UPDATE
+    `;
+    const eligible = new Map(
+      items.filter(({ active }) => active).map(({ id, unit }) => [id, unit]),
+    );
+    if (
+      draft.lines.some(
+        (line) =>
+          line.productId && eligible.get(line.productId) !== line.unitSnapshot,
+      )
+    )
+      throw conflict(
+        'checkout_retail_changed',
+        'Remove inactive products or re-add products whose unit changed',
+      );
+    const [location] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM stock_locations WHERE code = 'RETAIL' AND kind = 'RETAIL' AND archived_at IS NULL FOR SHARE
+    `;
+    if (!location)
+      throw new ServiceUnavailableException(
+        'Retail stock location is unavailable',
+      );
+
+    const stock = await tx.stockMovement.groupBy({
+      by: ['productId'],
+      where: { locationId: location.id, productId: { in: products } },
+      _sum: { quantityDelta: true },
+    });
+    const available = new Map(
+      stock.map((row) => [row.productId, row._sum.quantityDelta]),
+    );
+    const required = new Map<string, Prisma.Decimal>();
+    for (const line of draft.lines) {
+      if (line.productId)
+        required.set(
+          line.productId,
+          (required.get(line.productId) ?? new Prisma.Decimal(0)).plus(
+            line.quantity,
+          ),
+        );
+    }
+    for (const [productId, quantity] of required) {
+      if ((available.get(productId) ?? new Prisma.Decimal(0)).lt(quantity)) {
+        throw new ConflictException({
+          code: 'checkout_stock',
+          message: 'Insufficient retail stock',
+          productId,
+        });
+      }
+    }
+    return location.id;
+  }
+}
