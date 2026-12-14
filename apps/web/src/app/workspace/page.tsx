@@ -23,6 +23,15 @@ export default async function Workspace({
   const canManageStaff = session.capabilities.includes("staff:manage");
   const canManageCustomers = session.capabilities.includes("customers:manage");
   const canReadCatalog = session.capabilities.includes("catalog:read");
+  const canReadSuppliers = session.capabilities.includes("suppliers:read");
+  const canReadInventory = session.capabilities.includes("inventory:read");
+  const canReadCalendar = session.capabilities.includes("appointments:read");
+  const canReadOwnCalendar = session.capabilities.includes(
+    "appointments:read-own",
+  );
+  const canCheckAvailability = session.capabilities.includes(
+    "appointments:availability",
+  );
   return (
     <WorkspaceShell
       section="overview"
@@ -63,7 +72,71 @@ export default async function Workspace({
           Your role does not have access to the service catalog.
         </p>
       )}
+      {params.notice === "availability-access" && (
+        <p className="workspace-notice" role="status">
+          Your role does not have access to appointment availability.
+        </p>
+      )}
+      {params.notice === "appointments-access" && (
+        <p className="workspace-notice" role="status">
+          Your role does not have access to that appointment view.
+        </p>
+      )}
+      {params.notice === "suppliers-access" && (
+        <p className="workspace-notice" role="status">
+          Your role does not have access to the supplier directory.
+        </p>
+      )}
+      {params.notice === "inventory-access" && (
+        <p className="workspace-notice" role="status">
+          Your role does not have access to stock receiving or stock history.
+        </p>
+      )}
+      {params.notice === "checkout-access" && (
+        <p className="workspace-notice" role="status">
+          Your role does not have access to checkout.
+        </p>
+      )}
       <div className="workspace-links">
+        {session.capabilities.includes("checkout:draft") && (
+          <Link href="/workspace/checkout" className="workspace-settings-link">
+            <span>
+              <strong>Checkout drafts</strong>
+              <span>Save a cart with services and retail products.</span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+        {(canReadCalendar || canReadOwnCalendar) && (
+          <Link
+            href="/workspace/appointments"
+            className="workspace-settings-link"
+          >
+            <span>
+              <strong>
+                {canReadCalendar ? "Appointment calendar" : "My appointments"}
+              </strong>
+              <span>
+                {canReadCalendar
+                  ? "View daily appointments and update their status."
+                  : "View your daily appointments."}
+              </span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+        {canCheckAvailability && (
+          <Link
+            href="/workspace/appointments/availability"
+            className="workspace-settings-link"
+          >
+            <span>
+              <strong>Appointment availability</strong>
+              <span>Find start times by service and date.</span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
         {canManageCustomers && (
           <Link href="/workspace/customers" className="workspace-settings-link">
             <span>
@@ -87,6 +160,33 @@ export default async function Workspace({
             <span>
               <strong>Service catalog</strong>
               <span>Browse service categories, durations, and prices.</span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+        {canReadCatalog && (
+          <Link href="/workspace/retail" className="workspace-settings-link">
+            <span>
+              <strong>Retail catalog</strong>
+              <span>Browse products, selling prices, and categories.</span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+        {canReadSuppliers && (
+          <Link href="/workspace/suppliers" className="workspace-settings-link">
+            <span>
+              <strong>Suppliers</strong>
+              <span>Find supplier contact details for stock receiving.</span>
+            </span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+        {canReadInventory && (
+          <Link href="/workspace/receiving" className="workspace-settings-link">
+            <span>
+              <strong>Stock receiving</strong>
+              <span>Enter goods receipts and review stock movements.</span>
             </span>
             <span aria-hidden="true">→</span>
           </Link>

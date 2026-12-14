@@ -54,12 +54,29 @@ export async function sessionApiRequest(
     | "auth/logout"
     | "admin/settings"
     | "admin/business-hours"
+    | "appointments/availability/options"
+    | `appointments/availability?${string}`
+    | "appointments"
+    | `appointments?${string}`
+    | `appointments/${string}`
+    | `me/appointments?${string}`
     | "staff"
     | `staff?${string}`
     | `staff/${string}`
     | "customers"
     | `customers?${string}`
     | `customers/${string}`
+    | "suppliers"
+    | `suppliers?${string}`
+    | `suppliers/${string}`
+    | "goods-receipts"
+    | `goods-receipts?${string}`
+    | `goods-receipts/${string}`
+    | `stock/movements?${string}`
+    | `stock/low-stock?${string}`
+    | "sales"
+    | `sales?${string}`
+    | `sales/${string}`
     | `catalog/${string}`,
   session: SessionRequest,
   {

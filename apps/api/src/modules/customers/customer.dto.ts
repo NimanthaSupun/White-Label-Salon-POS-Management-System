@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { normalizeEmail } from '../../auth/credentials';
+import { normalizeContactPhone } from '../contact-phone';
 
 export type CustomerFields = {
   displayName: string;
@@ -33,23 +34,11 @@ function textField(value: unknown, max: number, label: string) {
   return value.trim();
 }
 
-function normalizePhone(phone: string) {
-  if (!/^\+?[0-9 ().-]+$/.test(phone)) return null;
-  const compact = phone.replace(/[ ().-]/g, '');
-  const local = /^(?:0|94)?([1-9]\d{8})$/.exec(compact);
-  if (local) return `+94${local[1]}`;
-  const international = compact.replace(/^00/, '+');
-  if (international.startsWith('+94')) {
-    return /^\+94[1-9]\d{8}$/.test(international) ? international : null;
-  }
-  return /^\+[1-9]\d{6,14}$/.test(international) ? international : null;
-}
-
 function fields(input: Record<string, unknown>): CustomerFields {
   const displayName = textField(input.displayName, 160, 'Display name');
   if (!displayName) throw new BadRequestException('Enter a customer name');
   const phone = textField(input.phone ?? '', 32, 'Phone') || null;
-  const normalizedPhone = phone ? normalizePhone(phone) : null;
+  const normalizedPhone = phone ? normalizeContactPhone(phone) : null;
   if (phone && !normalizedPhone) {
     throw new BadRequestException(
       'Enter a Sri Lankan phone number or include the country code',

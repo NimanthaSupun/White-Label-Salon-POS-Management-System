@@ -1,0 +1,87 @@
+.inventory-profile {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+}
+
+.inventory-panel {
+  width: min(100%, 840px);
+}
+
+.inventory-panel h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.inventory-lines {
+  display: grid;
+  gap: 8px;
+}
+
+.inventory-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  padding-block: 12px;
+  border-top: 1px solid var(--workspace-rule);
+  overflow-wrap: anywhere;
+}
+
+.inventory-line dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.inventory-line dd {
+  font-weight: 700;
+}
+
+.inventory-line .catalog-link {
+  min-height: 27px;
+}
+
+.inventory-summary dd,
+.inventory-confirm summary {
+  font-weight: 700;
+}
+
+.inventory-confirm summary {
+  min-height: 44px;
+  padding-block: 9px;
+  color: var(--workspace-accent);
+  cursor: pointer;
+}
+
+.inventory-confirm form {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.inventory-field-wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .inventory-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.stock-level-status {
+  display: inline-block;
+  margin-block-start: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 6px;
+  color: var(--workspace-accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.stock-level-status[data-status="OUT_OF_STOCK"] {
+  color: var(--workspace-pane);
+  background: var(--workspace-accent);
+  border-color: var(--workspace-accent);
+}

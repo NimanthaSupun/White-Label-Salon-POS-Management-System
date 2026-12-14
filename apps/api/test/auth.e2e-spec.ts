@@ -12,10 +12,19 @@ import { RequireCapability } from '../src/auth/access';
 import { AuthService } from '../src/auth/auth.service';
 import { csrfTokenFor } from '../src/auth/session-token';
 import { SalonRole } from '../src/generated/prisma/client';
+import { AppointmentAvailabilityService } from '../src/modules/appointments/appointment-availability.service';
+import { AppointmentBookingService } from '../src/modules/appointments/appointment-booking.service';
+import { AppointmentCalendarService } from '../src/modules/appointments/appointment-calendar.service';
+import { AppointmentRescheduleService } from '../src/modules/appointments/appointment-reschedule.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
+import { CheckoutService } from '../src/modules/checkout/checkout.service';
+import { RetailCatalogService } from '../src/modules/catalog/retail-catalog.service';
 import { CustomersService } from '../src/modules/customers/customers.service';
+import { GoodsReceiptsService } from '../src/modules/inventory/goods-receipts.service';
+import { StockService } from '../src/modules/inventory/stock.service';
 import { BusinessHoursService } from '../src/modules/salon-settings/business-hours.service';
 import { SalonSettingsService } from '../src/modules/salon-settings/salon-settings.service';
+import { SuppliersService } from '../src/modules/suppliers/suppliers.service';
 
 @Controller('test-access')
 class TestAccessController {
@@ -84,6 +93,25 @@ describe('Authentication (e2e)', () => {
     saveService: jest.fn(),
   };
   const catalogUrl = '/api/v1/catalog';
+  const retail = { listProducts: jest.fn(), saveProduct: jest.fn() };
+  const suppliers = {
+    list: jest.fn(),
+    get: jest.fn(),
+    create: jest.fn(),
+    change: jest.fn(),
+  };
+  const receiving = { create: jest.fn(), addLine: jest.fn(), post: jest.fn() };
+  const stock = { movements: jest.fn(), lowStock: jest.fn() };
+  const checkout = {
+    create: jest.fn(),
+    fromAppointment: jest.fn(),
+    addLine: jest.fn(),
+  };
+  const availabilityUrl = '/api/v1/appointments/availability';
+  const availability = { options: jest.fn(), find: jest.fn() };
+  const appointments = { create: jest.fn() };
+  const calendar = { list: jest.fn() };
+  const reschedule = { move: jest.fn() };
   const branding = {
     businessName: 'Sample Studio',
     primaryColor: '#285345',
@@ -111,6 +139,24 @@ describe('Authentication (e2e)', () => {
       .useValue(customers)
       .overrideProvider(CatalogService)
       .useValue(catalog)
+      .overrideProvider(RetailCatalogService)
+      .useValue(retail)
+      .overrideProvider(SuppliersService)
+      .useValue(suppliers)
+      .overrideProvider(GoodsReceiptsService)
+      .useValue(receiving)
+      .overrideProvider(StockService)
+      .useValue(stock)
+      .overrideProvider(CheckoutService)
+      .useValue(checkout)
+      .overrideProvider(AppointmentAvailabilityService)
+      .useValue(availability)
+      .overrideProvider(AppointmentBookingService)
+      .useValue(appointments)
+      .overrideProvider(AppointmentCalendarService)
+      .useValue(calendar)
+      .overrideProvider(AppointmentRescheduleService)
+      .useValue(reschedule)
       .compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
@@ -138,6 +184,38 @@ describe('Authentication (e2e)', () => {
     });
     catalog.saveCategory.mockReset();
     catalog.saveService.mockReset();
+    retail.listProducts.mockReset().mockResolvedValue({
+      items: [],
+      page: 1,
+      hasNext: false,
+      currency: 'LKR',
+    });
+    retail.saveProduct.mockReset().mockResolvedValue({ id: customerId });
+    suppliers.list
+      .mockReset()
+      .mockResolvedValue({ items: [], page: 1, hasNext: false });
+    suppliers.get.mockReset().mockResolvedValue({ id: customerId });
+    suppliers.create.mockReset().mockResolvedValue({ id: customerId });
+    suppliers.change.mockReset().mockResolvedValue({ id: customerId });
+    receiving.create.mockReset().mockResolvedValue({ id: customerId });
+    receiving.addLine.mockReset().mockResolvedValue({ id: customerId });
+    receiving.post.mockReset().mockResolvedValue({ id: customerId });
+    stock.movements.mockReset().mockResolvedValue({ items: [] });
+    checkout.create.mockReset().mockResolvedValue({ id: customerId });
+    checkout.fromAppointment.mockReset().mockResolvedValue({ id: customerId });
+    checkout.addLine.mockReset().mockResolvedValue({ id: customerId });
+    stock.lowStock
+      .mockReset()
+      .mockResolvedValue({ items: [], page: 1, hasNext: false });
+    availability.options.mockReset().mockResolvedValue({
+      services: [],
+      date: '2026-12-13',
+      timezone: 'Asia/Colombo',
+    });
+    availability.find.mockReset();
+    appointments.create.mockReset().mockResolvedValue({ id: customerId });
+    calendar.list.mockReset().mockResolvedValue({ items: [] });
+    reschedule.move.mockReset().mockResolvedValue(undefined);
   });
 
   afterAll(async () => {
@@ -188,6 +266,17 @@ describe('Authentication (e2e)', () => {
           'customers:archive',
           'catalog:read',
           'catalog:manage',
+          'suppliers:read',
+          'suppliers:manage',
+          'inventory:read',
+          'inventory:receive',
+          'checkout:draft',
+          'appointments:availability',
+          'appointments:create',
+          'appointments:read',
+          'appointments:update-status',
+          'appointments:reschedule',
+          'appointments:cancel',
         ],
       });
 
@@ -779,5 +868,595 @@ describe('Authentication (e2e)', () => {
       },
       user.id,
     );
+  });
+
+  it('reserves appointment availability for the front desk and rejects invalid lookups', async () => {
+    await request(app.getHttpServer())
+      .get(`${availabilityUrl}/options`)
+      .expect(401);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.STYLIST },
+    });
+    await request(app.getHttpServer())
+      .get(availabilityUrl)
+      .set('Cookie', cookie)
+      .expect(403);
+    for (const role of [
+      SalonRole.OWNER,
+      SalonRole.MANAGER,
+      SalonRole.RECEPTIONIST,
+    ]) {
+      auth.findActiveSession.mockResolvedValue({
+        ...session,
+        user: { ...user, role },
+      });
+      await request(app.getHttpServer())
+        .get(`${availabilityUrl}/options`)
+        .set('Cookie', cookie)
+        .expect('Cache-Control', 'no-store')
+        .expect(200);
+    }
+    for (const query of [
+      { date: '2026-02-30', serviceId: customerId },
+      { date: '9999-12-31', serviceId: 'unknown' },
+      { date: '2020-01-01', serviceId: customerId },
+    ]) {
+      await request(app.getHttpServer())
+        .get(availabilityUrl)
+        .set('Cookie', cookie)
+        .query(query)
+        .expect(400);
+    }
+    expect(availability.find).not.toHaveBeenCalled();
+  });
+
+  it('requires front-desk permissions and CSRF to create appointments', async () => {
+    const path = '/api/v1/appointments';
+    const fields = {
+      date: '2026-12-13',
+      startTime: '10:00',
+      staffId: customerId,
+      serviceId: customerId,
+      customerId,
+      source: 'PHONE',
+      expectedDurationMinutes: 30,
+      requestId: '10000000-0000-4000-8000-000000000003',
+    };
+    const create = () =>
+      request(app.getHttpServer()).post(path).set('Origin', origin);
+    await create().send(fields).expect(401);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.STYLIST },
+    });
+    await create()
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', csrfToken)
+      .send(fields)
+      .expect(403);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.RECEPTIONIST },
+    });
+    await create().set('Cookie', cookie).send(fields).expect(403);
+    for (const invalid of [
+      { customerId: null },
+      { startTime: '24:00' },
+      { status: 'COMPLETED' },
+      { quotedPrice: '10.00' },
+    ]) {
+      await create()
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ ...fields, ...invalid })
+        .expect(400);
+    }
+    expect(appointments.create).not.toHaveBeenCalled();
+    await create()
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', csrfToken)
+      .send(fields)
+      .expect('Cache-Control', 'no-store')
+      .expect(201, { id: customerId });
+    expect(appointments.create).toHaveBeenCalledWith(
+      {
+        date: new Date('2026-12-13T00:00:00.000Z'),
+        startMinute: 600,
+        staffId: customerId,
+        serviceId: customerId,
+        customerId,
+        source: 'PHONE',
+        expectedDurationMinutes: 30,
+        requestId: fields.requestId,
+        notes: null,
+      },
+      user.id,
+    );
+  });
+
+  it('uses the authenticated stylist identity for the private calendar', async () => {
+    const own = '/api/v1/me/appointments';
+    const date = '2026-12-13';
+    await request(app.getHttpServer()).get(own).expect(401);
+    await request(app.getHttpServer())
+      .get(own)
+      .set('Cookie', cookie)
+      .expect(403);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, id: 'stylist-1', role: SalonRole.STYLIST },
+    });
+    await request(app.getHttpServer())
+      .get('/api/v1/appointments')
+      .set('Cookie', cookie)
+      .expect(403);
+    await request(app.getHttpServer())
+      .get(own)
+      .set('Cookie', cookie)
+      .query({ date, staffId: customerId })
+      .expect(400);
+    expect(calendar.list).not.toHaveBeenCalled();
+    await request(app.getHttpServer())
+      .get(own)
+      .set('Cookie', cookie)
+      .query({ date })
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+    expect(calendar.list).toHaveBeenCalledWith(
+      { day: new Date(date + 'T00:00:00.000Z'), page: 1, staffId: undefined },
+      'stylist-1',
+    );
+  });
+
+  it('checks CSRF and status workflow before changing an appointment', async () => {
+    const post = () =>
+      request(app.getHttpServer())
+        .post('/api/v1/appointments/' + customerId + '/status')
+        .set('Cookie', cookie)
+        .set('Origin', origin);
+    const cancel = {
+      expectedStatus: 'BOOKED',
+      status: 'CANCELLED',
+      reason: 'Customer requested cancellation',
+    };
+    await post().send(cancel).expect(403);
+    await post()
+      .set('X-CSRF-Token', csrfToken)
+      .send({ ...cancel, reason: ' ' })
+      .expect(400);
+    await post()
+      .set('X-CSRF-Token', csrfToken)
+      .send({ status: 'COMPLETED', expectedStatus: 'BOOKED' })
+      .expect(409);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.MANAGER },
+    });
+    await post().set('X-CSRF-Token', csrfToken).send(cancel).expect(403);
+  });
+
+  it('protects rescheduling availability and validates move commands', async () => {
+    const path = '/api/v1/appointments/' + customerId + '/reschedule';
+    const date = '2099-12-13';
+    const body = { date, startTime: '10:30', staffId: customerId, version: 0 };
+    const get = () => request(app.getHttpServer()).get(path);
+    const post = () =>
+      request(app.getHttpServer()).post(path).set('Origin', origin);
+    await get().expect(401);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.STYLIST },
+    });
+    await get().set('Cookie', cookie).expect(403);
+    await post()
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', csrfToken)
+      .send(body)
+      .expect(403);
+
+    const manager = { ...user, role: SalonRole.MANAGER };
+    auth.findActiveSession.mockResolvedValue({ ...session, user: manager });
+    await get()
+      .set('Cookie', cookie)
+      .query({ date, serviceId: customerId })
+      .expect(400);
+    expect(availability.find).not.toHaveBeenCalled();
+    availability.find.mockResolvedValue({ staff: [] });
+    await get()
+      .set('Cookie', cookie)
+      .query({ date })
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+    expect(availability.find).toHaveBeenCalledWith(
+      { date: new Date(date + 'T00:00:00Z'), earliestMinute: 0 },
+      { appointmentId: customerId },
+    );
+    await post().set('Cookie', cookie).send(body).expect(403);
+    for (const invalid of [
+      { version: '0' },
+      { startTime: '24:00' },
+      { durationMinutes: 5 },
+    ]) {
+      await post()
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ ...body, ...invalid })
+        .expect(400);
+    }
+    expect(reschedule.move).not.toHaveBeenCalled();
+    await post()
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', csrfToken)
+      .send(body)
+      .expect(204);
+    expect(reschedule.move).toHaveBeenCalledWith(
+      customerId,
+      {
+        date: new Date(date + 'T00:00:00Z'),
+        startMinute: 630,
+        staffId: customerId,
+        version: 0,
+      },
+      manager.id,
+    );
+  });
+
+  it('restricts retail writes to the owner and validates money, quantities, and barcode text', async () => {
+    const path = `${catalogUrl}/products`;
+    const body = {
+      name: 'Test Hair Oil',
+      sku: 'OIL-01',
+      barcode: '00012345',
+      unit: 'bottle',
+      sellingPrice: '1950.05',
+      reorderLevel: '2.125',
+    };
+    const post = () =>
+      request(app.getHttpServer()).post(path).set('Origin', origin);
+    await request(app.getHttpServer()).get(path).expect(401);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.STYLIST },
+    });
+    await request(app.getHttpServer())
+      .get(path)
+      .set('Cookie', cookie)
+      .expect(403);
+    for (const role of [SalonRole.MANAGER, SalonRole.RECEPTIONIST]) {
+      auth.findActiveSession.mockResolvedValue({
+        ...session,
+        user: { ...user, role },
+      });
+      await request(app.getHttpServer())
+        .get(path)
+        .set('Cookie', cookie)
+        .expect('Cache-Control', 'no-store')
+        .expect(200);
+      await request(app.getHttpServer())
+        .get(`${catalogUrl}/product-options`)
+        .set('Cookie', cookie)
+        .expect(403);
+      await post()
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrfToken)
+        .send(body)
+        .expect(403);
+    }
+    auth.findActiveSession.mockResolvedValue(session);
+    await post().set('Cookie', cookie).send(body).expect(403);
+    for (const invalid of [
+      { sellingPrice: 1950.05 },
+      { sellingPrice: '12.001' },
+      { reorderLevel: '-1' },
+      { reorderLevel: '1.0001' },
+      { barcode: 12345 },
+      { stockOnHand: '20' },
+    ]) {
+      await post()
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ ...body, ...invalid })
+        .expect(400);
+    }
+    expect(retail.saveProduct).not.toHaveBeenCalled();
+    await post()
+      .set('Cookie', cookie)
+      .set('X-CSRF-Token', csrfToken)
+      .send(body)
+      .expect('Cache-Control', 'no-store')
+      .expect(201);
+    expect(retail.saveProduct).toHaveBeenCalledWith(
+      { ...body, categoryId: null, active: true },
+      user.id,
+    );
+  });
+
+  it('grants supplier reads to the front desk and reserves edits for the owner', async () => {
+    const url = '/api/v1/suppliers';
+    await request(app.getHttpServer()).get(url).expect(401);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.STYLIST },
+    });
+    await request(app.getHttpServer())
+      .get(url)
+      .set('Cookie', cookie)
+      .expect(403);
+    for (const role of [SalonRole.MANAGER, SalonRole.RECEPTIONIST]) {
+      auth.findActiveSession.mockResolvedValue({
+        ...session,
+        user: { ...user, role },
+      });
+      await request(app.getHttpServer())
+        .get(url)
+        .set('Cookie', cookie)
+        .expect('Cache-Control', 'no-store')
+        .expect(200);
+      await request(app.getHttpServer())
+        .get(`${url}/${customerId}`)
+        .set('Cookie', cookie)
+        .expect(200);
+      await request(app.getHttpServer())
+        .post(url)
+        .set('Cookie', cookie)
+        .set('Origin', origin)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ name: 'Supplier fixture' })
+        .expect(403);
+      await request(app.getHttpServer())
+        .post(`${url}/${customerId}/restore`)
+        .set('Cookie', cookie)
+        .set('Origin', origin)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ revision: customer.revision })
+        .expect(403);
+    }
+    expect(suppliers.create).not.toHaveBeenCalled();
+    expect(suppliers.change).not.toHaveBeenCalled();
+  });
+
+  it('validates supplier contact data and archive and restore commands', async () => {
+    const url = '/api/v1/suppliers';
+    const post = (path: string) =>
+      request(app.getHttpServer())
+        .post(path)
+        .set('Cookie', cookie)
+        .set('Origin', origin);
+    const body = {
+      name: ' Supplier fixture ',
+      email: 'SALES@EXAMPLE.TEST',
+      phone: '011 200 0000',
+      address: 'Line one\r\nLine two',
+      requestId: customerId,
+    };
+    await post(url).send(body).expect(403);
+    for (const invalid of [
+      { name: ' ' },
+      { phone: 'word' },
+      { email: 'invalid' },
+      { address: 'Line\u0000' },
+      { requestId: 'invalid' },
+      { archivedAt: null },
+    ]) {
+      await post(url)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ ...body, ...invalid })
+        .expect(400);
+    }
+    expect(suppliers.create).not.toHaveBeenCalled();
+    await post(url).set('X-CSRF-Token', csrfToken).send(body).expect(201);
+    expect(suppliers.create).toHaveBeenCalledWith(
+      {
+        requestId: customerId,
+        fields: {
+          name: 'Supplier fixture',
+          phone: '011 200 0000',
+          email: 'sales@example.test',
+          address: 'Line one\nLine two',
+        },
+      },
+      user.id,
+    );
+    for (const [command, archived] of [
+      ['archive', true],
+      ['restore', false],
+    ] as const) {
+      const path = `${url}/${customerId}/${command}`;
+      await post(path)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ revision: 'stale' })
+        .expect(400);
+      await post(path)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ revision: customer.revision })
+        .expect(201);
+      expect(suppliers.change).toHaveBeenLastCalledWith(
+        customerId,
+        customer.revision,
+        { archived },
+        user.id,
+      );
+    }
+  });
+
+  it('protects receiving and validates receipt dates, line amounts, and posting commands', async () => {
+    const url = '/api/v1/goods-receipts';
+    const post = (path: string) =>
+      request(app.getHttpServer())
+        .post(path)
+        .set('Cookie', cookie)
+        .set('Origin', origin);
+    const header = {
+      supplierId: customerId,
+      receivedOn: '2020-03-04',
+      requestId: customerId,
+    };
+    const movementUrl = '/api/v1/stock/movements';
+    await request(app.getHttpServer()).get(movementUrl).expect(401);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.STYLIST },
+    });
+    await request(app.getHttpServer())
+      .get(movementUrl)
+      .set('Cookie', cookie)
+      .expect(403);
+    await post(url).set('X-CSRF-Token', csrfToken).send(header).expect(403);
+    const receptionist = { ...user, role: SalonRole.RECEPTIONIST };
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: receptionist,
+    });
+    await post(url).send(header).expect(403);
+    await post(url)
+      .set('X-CSRF-Token', csrfToken)
+      .send({ ...header, receivedOn: '2999-01-01' })
+      .expect(400);
+    await post(url).set('X-CSRF-Token', csrfToken).send(header).expect(201);
+    expect(receiving.create).toHaveBeenCalledWith(
+      {
+        ...header,
+        receivedOn: new Date('2020-03-04T00:00:00Z'),
+        supplierReference: null,
+      },
+      receptionist.id,
+    );
+    const line = {
+      revision: customer.revision,
+      requestId: customerId,
+      productId: customerId,
+      quantity: '1.125',
+      unitCost: '20.05',
+    };
+    for (const wrong of [
+      { quantity: '0' },
+      { quantity: '1.0001' },
+      { unitCost: 20.05 },
+      { unitCost: '-1' },
+      { totalCost: '0.00' },
+    ]) {
+      await post(`${url}/${customerId}/lines`)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ ...line, ...wrong })
+        .expect(400);
+    }
+    await post(`${url}/${customerId}/lines`)
+      .set('X-CSRF-Token', csrfToken)
+      .send(line)
+      .expect(201);
+    expect(receiving.addLine).toHaveBeenCalledWith(customerId, line);
+    await post(`${url}/${customerId}/post`)
+      .set('X-CSRF-Token', csrfToken)
+      .send({ revision: customer.revision, receiptNumber: 'GRN-0001' })
+      .expect(400);
+    await post(`${url}/${customerId}/post`)
+      .set('X-CSRF-Token', csrfToken)
+      .send({ revision: customer.revision })
+      .expect(200);
+    expect(receiving.post).toHaveBeenCalledWith(
+      customerId,
+      customer.revision,
+      receptionist.id,
+    );
+    await request(app.getHttpServer())
+      .get(movementUrl)
+      .set('Cookie', cookie)
+      .query({ productId: customerId })
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+  });
+
+  it('restricts low-stock results to staff with inventory access and validates search', async () => {
+    const url = '/api/v1/stock/low-stock';
+    const get = () => request(app.getHttpServer()).get(url);
+    await get().expect(401);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.STYLIST },
+    });
+    await get().set('Cookie', cookie).expect(403);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.MANAGER },
+    });
+    for (const query of [
+      { page: '0' },
+      { q: 'a'.repeat(81) },
+      { q: ['one', 'two'] },
+      { locationId: customerId },
+    ]) {
+      await get().set('Cookie', cookie).query(query).expect(400);
+    }
+    expect(stock.lowStock).not.toHaveBeenCalled();
+    await get()
+      .set('Cookie', cookie)
+      .query({ q: ' Oil_% ', page: 2 })
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+    expect(stock.lowStock).toHaveBeenCalledWith({
+      search: 'Oil\\_\\%',
+      page: 2,
+    });
+  });
+
+  it('protects checkout drafts and rejects client totals and invalid amounts', async () => {
+    const url = '/api/v1/sales';
+    const post = (path: string) =>
+      request(app.getHttpServer()).post(path).set('Origin', origin);
+    const sign = (path: string) =>
+      post(path).set('Cookie', cookie).set('X-CSRF-Token', csrfToken);
+    await request(app.getHttpServer()).get(url).expect(401);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.STYLIST },
+    });
+    await sign(url).send({ requestId: customerId }).expect(403);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.RECEPTIONIST },
+    });
+    await post(url)
+      .set('Cookie', cookie)
+      .send({ requestId: customerId })
+      .expect(403);
+    await sign(url)
+      .send({ requestId: customerId, subtotal: '0.01' })
+      .expect(400);
+    await sign(url)
+      .send({ requestId: customerId })
+      .expect('Cache-Control', 'no-store')
+      .expect(201);
+    expect(checkout.create).toHaveBeenCalledWith(customerId, user.id);
+    const lineUrl = `${url}/${customerId}/lines`;
+    const line = {
+      requestId: customerId,
+      itemId: customerId,
+      kind: 'product',
+      staffId: '',
+      unitPrice: '',
+      quantity: '2.125',
+      revision: customer.revision,
+    };
+    for (const wrong of [
+      { quantity: '0.000' },
+      { quantity: '1.0001' },
+      { unitPrice: '0.001' },
+      { subtotal: '2.23' },
+      { kind: 'other' },
+    ]) {
+      await sign(lineUrl)
+        .send({ ...line, ...wrong })
+        .expect(400);
+    }
+    expect(checkout.addLine).not.toHaveBeenCalled();
+    await sign(lineUrl).send(line).expect(201);
+    expect(checkout.addLine).toHaveBeenCalledWith(customerId, {
+      ...line,
+      staffId: null,
+      unitPrice: null,
+    });
+    await sign(`${url}/from-appointment/${customerId}`).expect(200);
+    expect(checkout.fromAppointment).toHaveBeenCalledWith(customerId, user.id);
   });
 });

@@ -46,16 +46,23 @@ enum SalonRole {
 }
 
 model User {
-  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email        String       @unique @db.VarChar(254)
-  passwordHash String
-  role         SalonRole
-  disabledAt   DateTime?    @db.Timestamptz(3)
-  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime     @default(now()) @updatedAt @db.Timestamptz(3)
-  sessions     Session[]
-  auditEvents  AuditEvent[]
-  staff        Staff?
+  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                    String                     @unique @db.VarChar(254)
+  passwordHash             String
+  role                     SalonRole
+  disabledAt               DateTime?                  @db.Timestamptz(3)
+  createdAt                DateTime                   @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime                   @default(now()) @updatedAt @db.Timestamptz(3)
+  sessions                 Session[]
+  auditEvents              AuditEvent[]
+  staff                    Staff?
+  createdAppointments      Appointment[]
+  appointmentStatusChanges AppointmentStatusHistory[]
+  appointmentReschedules   AppointmentReschedule[]
+  createdGoodsReceipts     GoodsReceipt[]             @relation("GoodsReceiptCreator")
+  postedGoodsReceipts      GoodsReceipt[]             @relation("GoodsReceiptPoster")
+  stockMovements           StockMovement[]
+  checkoutDrafts           Sale[]
 
   @@map("users")
 }
@@ -104,35 +111,41 @@ model StaffGrade {
 }
 
 model Staff {
-  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId             String?         @unique @map("user_id") @db.Uuid
-  gradeId            String?         @map("grade_id") @db.Uuid
-  employeeCode       String          @map("employee_code") @db.VarChar(40)
-  displayName        String          @map("display_name") @db.VarChar(160)
-  phone              String?         @db.VarChar(32)
-  hiredOn            DateTime?       @map("hired_on") @db.Date
-  canTakeBookings    Boolean         @default(false) @map("can_take_bookings")
-  archivedAt         DateTime?       @map("archived_at") @db.Timestamptz(3)
-  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  user               User?           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  grade              StaffGrade?     @relation(fields: [gradeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  serviceAssignments StaffService[]
-  schedules          StaffSchedule[]
+  id                      String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                  String?                 @unique @map("user_id") @db.Uuid
+  gradeId                 String?                 @map("grade_id") @db.Uuid
+  employeeCode            String                  @map("employee_code") @db.VarChar(40)
+  displayName             String                  @map("display_name") @db.VarChar(160)
+  phone                   String?                 @db.VarChar(32)
+  hiredOn                 DateTime?               @map("hired_on") @db.Date
+  canTakeBookings         Boolean                 @default(false) @map("can_take_bookings")
+  archivedAt              DateTime?               @map("archived_at") @db.Timestamptz(3)
+  createdAt               DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user                    User?                   @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  grade                   StaffGrade?             @relation(fields: [gradeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  serviceAssignments      StaffService[]
+  schedules               StaffSchedule[]
+  appointmentServices     AppointmentService[]
+  previousAppointments    AppointmentReschedule[] @relation("PreviousStaff")
+  rescheduledAppointments AppointmentReschedule[] @relation("NextStaff")
+  saleLines               SaleLine[]
 
   @@index([gradeId], map: "staff_grade_idx")
   @@map("staff")
 }
 
 model Customer {
-  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  displayName     String    @map("display_name") @db.VarChar(160)
-  phone           String?   @db.VarChar(32)
-  normalizedPhone String?   @map("normalized_phone") @db.VarChar(24)
-  email           String?   @db.VarChar(254)
-  archivedAt      DateTime? @map("archived_at") @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  displayName     String        @map("display_name") @db.VarChar(160)
+  phone           String?       @db.VarChar(32)
+  normalizedPhone String?       @map("normalized_phone") @db.VarChar(24)
+  email           String?       @db.VarChar(254)
+  archivedAt      DateTime?     @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  appointments    Appointment[]
+  sales           Sale[]
 
   @@index([normalizedPhone], map: "customers_phone_idx")
   @@map("customers")
@@ -158,21 +171,156 @@ model ServiceCategory {
 }
 
 model Service {
-  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  categoryId       String           @map("category_id") @db.Uuid
-  code             String           @db.VarChar(40)
-  name             String           @db.VarChar(160)
-  durationMinutes  Int              @map("duration_minutes")
-  priceMode        ServicePriceMode @default(FIXED) @map("price_mode")
-  basePrice        Decimal          @map("base_price") @db.Decimal(14, 2)
-  active           Boolean          @default(true)
-  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  category         ServiceCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  staffAssignments StaffService[]
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId          String               @map("category_id") @db.Uuid
+  code                String               @db.VarChar(40)
+  name                String               @db.VarChar(160)
+  durationMinutes     Int                  @map("duration_minutes")
+  priceMode           ServicePriceMode     @default(FIXED) @map("price_mode")
+  basePrice           Decimal              @map("base_price") @db.Decimal(14, 2)
+  active              Boolean              @default(true)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  category            ServiceCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  staffAssignments    StaffService[]
+  appointmentServices AppointmentService[]
+  saleLines           SaleLine[]
 
   @@index([categoryId, active], map: "services_category_active_idx")
   @@map("services")
+}
+
+model ProductCategory {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String    @db.VarChar(100)
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  products  Product[]
+
+  @@index([active, name, id], map: "product_categories_active_name_idx")
+  @@map("product_categories")
+}
+
+model Product {
+  id           String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId   String?            @map("category_id") @db.Uuid
+  sku          String             @db.VarChar(48)
+  barcode      String?            @unique(map: "products_barcode_key") @db.VarChar(64)
+  name         String             @db.VarChar(160)
+  unit         String             @db.VarChar(24)
+  sellingPrice Decimal            @map("selling_price") @db.Decimal(14, 2)
+  reorderLevel Decimal            @default(0) @map("reorder_level") @db.Decimal(14, 3)
+  active       Boolean            @default(true)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  category     ProductCategory?   @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  receiptLines GoodsReceiptLine[]
+  saleLines    SaleLine[]
+
+  @@index([categoryId, active], map: "products_category_active_idx")
+  @@index([active, name, id], map: "products_active_name_idx")
+  @@map("products")
+}
+
+model Supplier {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String         @db.VarChar(160)
+  phone         String?        @db.VarChar(32)
+  email         String?        @db.VarChar(254)
+  address       String?        @db.VarChar(500)
+  archivedAt    DateTime?      @map("archived_at") @db.Timestamptz(3)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  goodsReceipts GoodsReceipt[]
+
+  @@index([archivedAt, name, id], map: "suppliers_status_name_idx")
+  @@map("suppliers")
+}
+
+enum GoodsReceiptStatus {
+  DRAFT
+  POSTED
+
+  @@map("goods_receipt_status")
+}
+
+model StockLocation {
+  id         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code       String             @unique @db.VarChar(40)
+  name       String             @db.VarChar(120)
+  kind       String             @default("RETAIL") @db.VarChar(12)
+  archivedAt DateTime?          @map("archived_at") @db.Timestamptz(3)
+  lines      GoodsReceiptLine[]
+
+  @@map("stock_locations")
+}
+
+model GoodsReceipt {
+  id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  supplierId           String             @map("supplier_id") @db.Uuid
+  supplierReference    String?            @map("supplier_reference") @db.VarChar(100)
+  supplierNameSnapshot String?            @map("supplier_name_snapshot") @db.VarChar(160)
+  receivedOn           DateTime           @map("received_on") @db.Date
+  status               GoodsReceiptStatus @default(DRAFT)
+  receiptNumber        BigInt?            @unique @map("receipt_number")
+  totalCost            Decimal?           @map("total_cost") @db.Decimal(14, 2)
+  createdByUserId      String             @map("created_by_user_id") @db.Uuid
+  postedByUserId       String?            @map("posted_by_user_id") @db.Uuid
+  postedAt             DateTime?          @map("posted_at") @db.Timestamptz(3)
+  postingRevision      DateTime?          @map("posting_revision") @db.Timestamptz(3)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  supplier             Supplier           @relation(fields: [supplierId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy            User               @relation("GoodsReceiptCreator", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  postedBy             User?              @relation("GoodsReceiptPoster", fields: [postedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines                GoodsReceiptLine[]
+
+  @@index([supplierId, receivedOn], map: "goods_receipts_supplier_date_idx")
+  @@index([status, updatedAt, id], map: "goods_receipts_status_updated_idx")
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptLine {
+  id                   String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  receiptId            String         @map("receipt_id") @db.Uuid
+  lineNumber           Int            @map("line_number")
+  productId            String         @map("product_id") @db.Uuid
+  locationId           String         @map("location_id") @db.Uuid
+  quantity             Decimal        @db.Decimal(14, 3)
+  unitCost             Decimal        @map("unit_cost") @db.Decimal(14, 2)
+  sellingPriceSnapshot Decimal        @map("selling_price_snapshot") @db.Decimal(14, 2)
+  productNameSnapshot  String         @map("product_name_snapshot") @db.VarChar(160)
+  skuSnapshot          String         @map("sku_snapshot") @db.VarChar(48)
+  unitSnapshot         String         @map("unit_snapshot") @db.VarChar(24)
+  receipt              GoodsReceipt   @relation(fields: [receiptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  product              Product        @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  location             StockLocation  @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movement             StockMovement?
+
+  @@unique([receiptId, lineNumber])
+  @@unique([id, productId, locationId], map: "goods_receipt_lines_stock_origin_key")
+  @@index([productId])
+  @@map("goods_receipt_lines")
+}
+
+model StockMovement {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId          String           @map("product_id") @db.Uuid
+  locationId         String           @map("location_id") @db.Uuid
+  kind               String           @default("RECEIPT") @db.VarChar(16)
+  quantityDelta      Decimal          @map("quantity_delta") @db.Decimal(14, 3)
+  valueDelta         Decimal          @map("value_delta") @db.Decimal(20, 6)
+  goodsReceiptLineId String           @map("goods_receipt_line_id") @db.Uuid
+  actorUserId        String           @map("actor_user_id") @db.Uuid
+  occurredAt         DateTime         @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  line               GoodsReceiptLine @relation(fields: [goodsReceiptLineId, productId, locationId], references: [id, productId, locationId], onDelete: Restrict, onUpdate: Restrict, map: "stock_movements_receipt_origin_fkey")
+  actor              User             @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([goodsReceiptLineId, productId, locationId], map: "stock_movements_origin_key")
+  @@index([productId, locationId, occurredAt, id], map: "stock_movements_product_history_idx")
+  @@index([occurredAt, id], map: "stock_movements_history_idx")
+  @@map("stock_movements")
 }
 
 model StaffService {
@@ -205,4 +353,154 @@ model StaffSchedule {
 
   @@index([staffId, weekday, effectiveFrom], map: "staff_schedules_staff_weekday_from_idx")
   @@map("staff_schedules")
+}
+
+enum AppointmentStatus {
+  BOOKED
+  ARRIVED
+  IN_SERVICE
+  COMPLETED
+  CANCELLED
+
+  @@map("appointment_status")
+}
+
+enum AppointmentSource {
+  WALK_IN
+  PHONE
+  ONLINE
+  WHATSAPP
+
+  @@map("appointment_source")
+}
+
+model Appointment {
+  id              String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId      String?                    @map("customer_id") @db.Uuid
+  createdByUserId String                     @map("created_by_user_id") @db.Uuid
+  requestId       String                     @map("request_id") @db.Uuid
+  requestHash     String                     @map("request_hash") @db.VarChar(64)
+  source          AppointmentSource
+  status          AppointmentStatus          @default(BOOKED)
+  notes           String?                    @db.VarChar(500)
+  createdAt       DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  customer        Customer?                  @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointments_customer_fkey")
+  createdBy       User                       @relation(fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointments_created_by_fkey")
+  services        AppointmentService[]
+  statusHistory   AppointmentStatusHistory[]
+  scheduleVersion Int                        @default(0) @map("schedule_version")
+  reschedules     AppointmentReschedule[]
+  sale            Sale?
+
+  @@unique([createdByUserId, requestId], map: "appointments_actor_request_key")
+  @@index([customerId], map: "appointments_customer_idx")
+  @@map("appointments")
+}
+
+model AppointmentService {
+  id                  String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appointmentId       String      @map("appointment_id") @db.Uuid
+  serviceId           String      @map("service_id") @db.Uuid
+  staffId             String      @map("staff_id") @db.Uuid
+  startsAt            DateTime    @map("starts_at") @db.Timestamptz(3)
+  endsAt              DateTime    @map("ends_at") @db.Timestamptz(3)
+  durationMinutes     Int         @map("duration_minutes")
+  serviceNameSnapshot String      @map("service_name_snapshot") @db.VarChar(160)
+  quotedPrice         Decimal?    @map("quoted_price") @db.Decimal(14, 2)
+  blocking            Boolean     @default(true)
+  appointment         Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_services_appointment_fkey")
+  service             Service     @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_services_service_fkey")
+  staff               Staff       @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_services_staff_fkey")
+  saleLine            SaleLine?
+
+  @@index([appointmentId], map: "appointment_services_appointment_idx")
+  @@index([staffId, startsAt], map: "appointment_services_staff_start_idx")
+  @@index([startsAt, id], map: "appointment_services_calendar_idx")
+  @@index([serviceId], map: "appointment_services_service_idx")
+  @@map("appointment_services")
+}
+
+enum SaleStatus {
+  DRAFT
+
+  @@map("sale_status")
+}
+
+model Sale {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appointmentId String?      @unique @map("appointment_id") @db.Uuid
+  customerId    String?      @map("customer_id") @db.Uuid
+  cashierUserId String       @map("cashier_user_id") @db.Uuid
+  status        SaleStatus   @default(DRAFT)
+  currency      String       @default("LKR") @db.VarChar(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer      Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cashier       User         @relation(fields: [cashierUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines         SaleLine[]
+
+  @@index([customerId])
+  @@index([status, updatedAt, id])
+  @@map("sales")
+}
+
+model SaleLine {
+  id                   String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  saleId               String              @map("sale_id") @db.Uuid
+  serviceId            String?             @map("service_id") @db.Uuid
+  productId            String?             @map("product_id") @db.Uuid
+  appointmentServiceId String?             @unique @map("appointment_service_id") @db.Uuid
+  staffId              String?             @map("staff_id") @db.Uuid
+  quantity             Decimal             @db.Decimal(14, 3)
+  nameSnapshot         String              @map("name_snapshot") @db.VarChar(160)
+  unitSnapshot         String              @map("unit_snapshot") @db.VarChar(24)
+  variablePrice        Boolean             @default(false) @map("variable_price")
+  unitPrice            Decimal?            @map("unit_price") @db.Decimal(14, 2)
+  requestHash          String?             @map("request_hash") @db.VarChar(64)
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  sale                 Sale                @relation(fields: [saleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  service              Service?            @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  product              Product?            @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appointmentService   AppointmentService? @relation(fields: [appointmentServiceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  staff                Staff?              @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([saleId, createdAt, id])
+  @@map("sale_lines")
+}
+
+model AppointmentStatusHistory {
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appointmentId   String             @map("appointment_id") @db.Uuid
+  fromStatus      AppointmentStatus? @map("from_status")
+  toStatus        AppointmentStatus  @map("to_status")
+  changedByUserId String             @map("changed_by_user_id") @db.Uuid
+  occurredAt      DateTime           @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  reason          String?            @db.VarChar(300)
+  appointment     Appointment        @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_status_history_appointment_fkey")
+  changedBy       User               @relation(fields: [changedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_status_history_actor_fkey")
+
+  @@unique([appointmentId, toStatus], map: "appointment_status_history_status_key")
+  @@map("appointment_status_history")
+}
+
+model AppointmentReschedule {
+  appointmentId   String      @map("appointment_id") @db.Uuid
+  version         Int
+  changedByUserId String      @map("changed_by_user_id") @db.Uuid
+  occurredAt      DateTime    @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  previousStaffId String      @map("previous_staff_id") @db.Uuid
+  previousStart   DateTime    @map("previous_start") @db.Timestamptz(3)
+  previousEnd     DateTime    @map("previous_end") @db.Timestamptz(3)
+  nextStaffId     String      @map("next_staff_id") @db.Uuid
+  nextStart       DateTime    @map("next_start") @db.Timestamptz(3)
+  nextEnd         DateTime    @map("next_end") @db.Timestamptz(3)
+  appointment     Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_reschedules_appointment_fkey")
+  changedBy       User        @relation(fields: [changedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_reschedules_actor_fkey")
+  previousStaff   Staff       @relation("PreviousStaff", fields: [previousStaffId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_reschedules_previous_staff_fkey")
+  nextStaff       Staff       @relation("NextStaff", fields: [nextStaffId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "appointment_reschedules_next_staff_fkey")
+
+  @@id([appointmentId, version])
+  @@map("appointment_reschedules")
 }

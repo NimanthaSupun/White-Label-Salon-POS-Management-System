@@ -13,6 +13,17 @@ type ServiceFields = {
 };
 
 const categoryKeys = ['name', 'sortOrder', 'active'];
+const productCategoryKeys = ['name', 'active'];
+const productKeys = [
+  'categoryId',
+  'sku',
+  'barcode',
+  'name',
+  'unit',
+  'sellingPrice',
+  'reorderLevel',
+  'active',
+];
 const serviceKeys = [
   'categoryId',
   'code',
@@ -138,6 +149,72 @@ export function parseServiceCreate(input: unknown) {
 export function parseServiceUpdate(input: unknown) {
   const body = readBody(input, [...serviceKeys, 'revision']);
   return { fields: serviceFields(body), revision: revision(body.revision) };
+}
+
+function productCategoryFields(body: Record<string, unknown>) {
+  return {
+    name: requiredText(body.name, 'a category name', 100),
+    active: activeFlag(body.active),
+  };
+}
+
+function productFields(body: Record<string, unknown>) {
+  const { categoryId, barcode, sellingPrice, reorderLevel } = body;
+  if (
+    typeof sellingPrice !== 'string' ||
+    !/^\d{1,12}(?:\.\d{1,2})?$/.test(sellingPrice.trim())
+  )
+    throw new BadRequestException(
+      'Enter a nonnegative selling price with up to two decimal places',
+    );
+  if (
+    typeof reorderLevel !== 'string' ||
+    !/^\d{1,11}(?:\.\d{1,3})?$/.test(reorderLevel.trim())
+  )
+    throw new BadRequestException(
+      'Enter a nonnegative reorder level with up to three decimal places',
+    );
+  return {
+    categoryId:
+      categoryId == null || categoryId === ''
+        ? null
+        : parseCatalogId(categoryId),
+    sku: requiredText(body.sku, 'a SKU', 48),
+    barcode: barcode == null ? null : text(barcode, 'a barcode', 64) || null,
+    name: requiredText(body.name, 'a product name', 160),
+    unit: requiredText(body.unit, 'a unit', 24),
+    sellingPrice: sellingPrice.trim(),
+    reorderLevel: reorderLevel.trim(),
+    active: activeFlag(body.active),
+  };
+}
+
+export function parseProductCategoryCreate(input: unknown) {
+  return productCategoryFields({
+    active: true,
+    ...readBody(input, productCategoryKeys),
+  });
+}
+
+export function parseProductCategoryUpdate(input: unknown) {
+  const body = readBody(input, [...productCategoryKeys, 'revision']);
+  return {
+    fields: productCategoryFields(body),
+    revision: revision(body.revision),
+  };
+}
+
+export function parseProductCreate(input: unknown) {
+  return productFields({
+    active: true,
+    reorderLevel: '0',
+    ...readBody(input, productKeys),
+  });
+}
+
+export function parseProductUpdate(input: unknown) {
+  const body = readBody(input, [...productKeys, 'revision']);
+  return { fields: productFields(body), revision: revision(body.revision) };
 }
 
 export function parseCatalogId(value: unknown) {

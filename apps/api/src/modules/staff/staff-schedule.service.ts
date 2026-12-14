@@ -7,7 +7,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { Prisma } from '../../generated/prisma/client';
+import { isExclusionViolation } from '../../database/prisma-constraints';
+import type { Prisma } from '../../generated/prisma/client';
 import { formatClockMinutes, scheduleTimezone } from '../schedule-clock';
 import {
   salonToday,
@@ -56,13 +57,6 @@ function status(row: Schedule, today: Date) {
 
 function scheduleConflict(code: string, message: string) {
   return new ConflictException({ code, message });
-}
-
-function isExclusionViolation(error: unknown) {
-  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
-  const meta = error.meta as
-    { driverAdapterError?: { cause?: { code?: string } } } | undefined;
-  return meta?.driverAdapterError?.cause?.code === '23P01';
 }
 
 @Injectable()

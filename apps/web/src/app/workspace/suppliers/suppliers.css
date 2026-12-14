@@ -1,0 +1,35 @@
+.supplier-wide-field {
+  grid-column: 1 / -1;
+}
+
+.supplier-address textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #9c7478;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.supplier-address dd {
+  white-space: pre-wrap;
+}
+
+.supplier-profile {
+  display: grid;
+  gap: 16px;
+}
+
+.supplier-status summary {
+  width: fit-content;
+  min-height: 44px;
+  padding-block: 8px;
+  color: var(--workspace-accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.supplier-status form {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}

@@ -6,6 +6,7 @@ import {
   catalogListPath,
   catalogPath,
   formatCatalogPrice,
+  readCatalogFilters,
   type CatalogPage,
   type CatalogService,
   type Category,
@@ -25,22 +26,7 @@ export default async function Catalog({
   if (!access) return <WorkspaceUnavailable path={catalogPath} />;
 
   const kind = params.view === "categories" ? "categories" : "services";
-  const status = params.status === "inactive" ? "inactive" : "active";
-  const page =
-    typeof params.page === "string" && /^[1-9]\d{0,5}$/.test(params.page)
-      ? Number(params.page)
-      : 1;
-  const search =
-    typeof params.q === "string"
-      ? Array.from(params.q.trim().replace(/[\p{Cc}\p{Cs}]/gu, ""))
-          .slice(0, 80)
-          .join("")
-      : "";
-  const filters = new URLSearchParams({
-    status,
-    page: String(page),
-    q: search,
-  });
+  const { status, page, search, filters } = readCatalogFilters(params);
   const result = await readCatalog<
     CatalogPage<Category | CatalogService> & { currency?: string }
   >(`catalog/${kind}?${filters}`, access.request);

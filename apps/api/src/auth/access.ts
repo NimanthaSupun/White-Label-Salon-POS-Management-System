@@ -12,7 +12,19 @@ export type Capability =
   | 'customers:manage'
   | 'customers:archive'
   | 'catalog:read'
-  | 'catalog:manage';
+  | 'catalog:manage'
+  | 'suppliers:read'
+  | 'suppliers:manage'
+  | 'inventory:read'
+  | 'inventory:receive'
+  | 'checkout:draft'
+  | 'appointments:availability'
+  | 'appointments:create'
+  | 'appointments:read'
+  | 'appointments:read-own'
+  | 'appointments:update-status'
+  | 'appointments:reschedule'
+  | 'appointments:cancel';
 
 const sessionCapabilities = ['session:read', 'session:revoke-own'] as const;
 const capabilities: Readonly<Record<SalonRole, readonly Capability[]>> = {
@@ -24,10 +36,47 @@ const capabilities: Readonly<Record<SalonRole, readonly Capability[]>> = {
     'customers:archive',
     'catalog:read',
     'catalog:manage',
+    'suppliers:read',
+    'suppliers:manage',
+    'inventory:read',
+    'inventory:receive',
+    'checkout:draft',
+    'appointments:availability',
+    'appointments:create',
+    'appointments:read',
+    'appointments:update-status',
+    'appointments:reschedule',
+    'appointments:cancel',
   ],
-  MANAGER: [...sessionCapabilities, 'customers:manage', 'catalog:read'],
-  RECEPTIONIST: [...sessionCapabilities, 'customers:manage', 'catalog:read'],
-  STYLIST: sessionCapabilities,
+  MANAGER: [
+    ...sessionCapabilities,
+    'customers:manage',
+    'catalog:read',
+    'suppliers:read',
+    'inventory:read',
+    'inventory:receive',
+    'checkout:draft',
+    'appointments:availability',
+    'appointments:create',
+    'appointments:read',
+    'appointments:update-status',
+    'appointments:reschedule',
+  ],
+  RECEPTIONIST: [
+    ...sessionCapabilities,
+    'customers:manage',
+    'catalog:read',
+    'suppliers:read',
+    'inventory:read',
+    'inventory:receive',
+    'checkout:draft',
+    'appointments:availability',
+    'appointments:create',
+    'appointments:read',
+    'appointments:update-status',
+    'appointments:reschedule',
+  ],
+  STYLIST: [...sessionCapabilities, 'appointments:read-own'],
 };
 
 export const Public = () => SetMetadata(publicRouteKey, true);

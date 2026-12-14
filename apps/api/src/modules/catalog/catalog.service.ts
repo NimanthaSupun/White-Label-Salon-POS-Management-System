@@ -1,5 +1,4 @@
 import {
-  ConflictException,
   HttpException,
   Injectable,
   NotFoundException,
@@ -13,8 +12,14 @@ import type {
   parseServiceCreate,
 } from './catalog.dto';
 
-const pageSize = 20;
-const currency = 'LKR';
+import {
+  conflict,
+  currency,
+  nextRevision,
+  pageSize,
+  paginated,
+} from './catalog-policy';
+
 const categorySelect = {
   id: true,
   name: true,
@@ -59,24 +64,6 @@ function toService({
 
 function priceAudit(row: ServiceRecord) {
   return { basePrice: row.basePrice.toFixed(2), priceMode: row.priceMode };
-}
-
-function paginated<T>(rows: T[], page: number) {
-  return {
-    items: rows.slice(0, pageSize),
-    hasNext: rows.length > pageSize,
-    page,
-  };
-}
-
-function conflict(code: string, message: string) {
-  return new ConflictException({ code, message });
-}
-
-function nextRevision(updatedAt: Date, revision: string) {
-  if (updatedAt.toISOString() !== revision)
-    throw conflict('catalog_stale', 'This entry changed. Reload before saving');
-  return new Date(Math.max(Date.now(), updatedAt.getTime() + 1));
 }
 
 @Injectable()

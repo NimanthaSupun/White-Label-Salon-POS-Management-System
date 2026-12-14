@@ -14,7 +14,20 @@ export function WorkspaceShell({
   capabilities,
 }: {
   children: ReactNode;
-  section: "overview" | "settings" | "staff" | "customers" | "catalog";
+  section:
+    | "overview"
+    | "settings"
+    | "staff"
+    | "customers"
+    | "catalog"
+    | "retail"
+    | "suppliers"
+    | "receiving"
+    | "stock"
+    | "low-stock"
+    | "checkout"
+    | "appointments"
+    | "availability";
   email: string;
   role: string;
   capabilities: readonly string[];
@@ -36,6 +49,33 @@ export function WorkspaceShell({
           >
             Overview
           </Link>
+          {capabilities.includes("checkout:draft") && (
+            <Link
+              href="/workspace/checkout"
+              aria-current={section === "checkout" ? "page" : undefined}
+            >
+              Checkout
+            </Link>
+          )}
+          {(capabilities.includes("appointments:read") ||
+            capabilities.includes("appointments:read-own")) && (
+            <Link
+              href="/workspace/appointments"
+              aria-current={section === "appointments" ? "page" : undefined}
+            >
+              {capabilities.includes("appointments:read")
+                ? "Calendar"
+                : "My appointments"}
+            </Link>
+          )}
+          {capabilities.includes("appointments:availability") && (
+            <Link
+              href="/workspace/appointments/availability"
+              aria-current={section === "availability" ? "page" : undefined}
+            >
+              Availability
+            </Link>
+          )}
           {capabilities.includes("staff:manage") && (
             <Link
               href="/workspace/staff"
@@ -58,6 +98,44 @@ export function WorkspaceShell({
               aria-current={section === "catalog" ? "page" : undefined}
             >
               Service catalog
+            </Link>
+          )}
+          {capabilities.includes("catalog:read") && (
+            <Link
+              href="/workspace/retail"
+              aria-current={section === "retail" ? "page" : undefined}
+            >
+              Retail catalog
+            </Link>
+          )}
+          {capabilities.includes("suppliers:read") && (
+            <Link
+              href="/workspace/suppliers"
+              aria-current={section === "suppliers" ? "page" : undefined}
+            >
+              Suppliers
+            </Link>
+          )}
+          {capabilities.includes("inventory:read") && (
+            <Link
+              href="/workspace/receiving"
+              aria-current={section === "receiving" ? "page" : undefined}
+            >
+              Stock receiving
+            </Link>
+          )}
+          {capabilities.includes("inventory:read") && (
+            <Link
+              href="/workspace/stock"
+              aria-current={
+                section === "stock"
+                  ? "page"
+                  : section === "low-stock"
+                    ? "location"
+                    : undefined
+              }
+            >
+              Stock history
             </Link>
           )}
           {capabilities.includes("settings:write") && (
@@ -104,12 +182,24 @@ export function WorkspaceUnavailable({
     | "/workspace"
     | "/workspace/settings"
     | "/workspace/settings/hours"
+    | "/workspace/appointments"
+    | `/workspace/appointments/${string}`
     | "/workspace/staff"
     | `/workspace/staff/${string}`
     | "/workspace/customers"
     | `/workspace/customers/${string}`
     | "/workspace/catalog"
-    | `/workspace/catalog/${string}`;
+    | `/workspace/catalog/${string}`
+    | "/workspace/retail"
+    | `/workspace/retail/${string}`
+    | "/workspace/suppliers"
+    | `/workspace/suppliers/${string}`
+    | "/workspace/receiving"
+    | `/workspace/receiving/${string}`
+    | "/workspace/stock"
+    | "/workspace/stock/low-stock"
+    | "/workspace/checkout"
+    | `/workspace/checkout/${string}`;
 }) {
   return (
     <AuthFrame>

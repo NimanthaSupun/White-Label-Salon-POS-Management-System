@@ -1,0 +1,131 @@
+.calendar-heading,
+.calendar-filters,
+.calendar-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+
+.calendar-heading {
+  justify-content: space-between;
+}
+
+.calendar-filters {
+  align-items: end;
+}
+
+.calendar-filters .workspace-field {
+  flex: 1 1 175px;
+  max-width: 270px;
+}
+
+.calendar-filters select {
+  width: 100%;
+  min-height: 47px;
+  padding: 10px 12px;
+  border: 1px solid #9c7478;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.calendar-nav {
+  margin-block: 8px;
+}
+
+.calendar-results,
+.calendar-group,
+.calendar-cancellation form {
+  display: grid;
+  gap: 12px;
+}
+
+.calendar-group h2,
+#status-history {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.calendar-entry {
+  display: grid;
+  grid-template-columns:
+    minmax(100px, 0.85fr) minmax(0, 2.4fr) minmax(85px, 1fr)
+    auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding-block: 10px;
+  border-top: 1px solid var(--workspace-rule);
+  overflow-wrap: anywhere;
+}
+
+.calendar-entry p {
+  color: var(--workspace-muted);
+  font-size: 14px;
+}
+
+.calendar-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.calendar-status {
+  width: fit-content;
+  padding: 4px 9px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 6px;
+  color: var(--workspace-muted);
+  background: var(--workspace-paper);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.calendar-status[data-status="ARRIVED"],
+.calendar-status[data-status="IN_SERVICE"] {
+  color: #fff;
+  background: var(--workspace-accent);
+}
+
+.calendar-status[data-status="CANCELLED"] {
+  border-style: dashed;
+}
+
+.calendar-cancellation summary {
+  width: fit-content;
+  min-height: 44px;
+  padding-block: 8px;
+  color: var(--workspace-accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.calendar-cancellation form {
+  justify-items: start;
+}
+
+.calendar-cancellation .workspace-field {
+  width: min(100%, 440px);
+}
+
+@media (max-width: 600px) {
+  .calendar-entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .calendar-entry > div {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .calendar-entry a {
+    grid-column: 1 / -1;
+  }
+}
+
+.reschedule-results {
+  width: min(100%, 720px);
+}
+
+.reschedule-slot {
+  padding-block-start: 12px;
+  border-top: 1px solid var(--workspace-rule);
+}

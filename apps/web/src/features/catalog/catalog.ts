@@ -46,6 +46,28 @@ export function formatCatalogPrice(currency: string, price: string) {
   return `${currency} ${price.replace(/\B(?=(\d{3})+\.)/g, ",")}`;
 }
 
+export function readCatalogFilters(
+  params: Record<string, string | string[] | undefined>,
+) {
+  const status = params.status === "inactive" ? "inactive" : "active";
+  const page =
+    typeof params.page === "string" && /^[1-9]\d{0,5}$/.test(params.page)
+      ? Number(params.page)
+      : 1;
+  const search =
+    typeof params.q === "string"
+      ? Array.from(params.q.trim().replace(/[\p{Cc}\p{Cs}]/gu, ""))
+          .slice(0, 80)
+          .join("")
+      : "";
+  return {
+    status,
+    page,
+    search,
+    filters: new URLSearchParams({ status, page: String(page), q: search }),
+  };
+}
+
 const errors: Readonly<Record<string, string>> = {
   session: "Couldn’t verify your session. Try again.",
   access: "Only the salon owner can edit the service catalog.",

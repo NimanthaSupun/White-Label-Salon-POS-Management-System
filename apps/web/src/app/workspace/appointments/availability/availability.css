@@ -1,0 +1,89 @@
+.availability-content {
+  display: grid;
+  gap: 16px;
+}
+
+.availability-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.availability-form select {
+  width: 100%;
+  min-height: 47px;
+  padding: 10px 12px;
+  border: 1px solid #9c7478;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.availability-form input {
+  min-width: 0;
+}
+
+.availability-form button {
+  min-height: 47px;
+}
+
+.availability-results {
+  display: grid;
+  gap: 18px;
+}
+
+.availability-results h2 {
+  font-size: 21px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.availability-results p,
+.availability-windows span {
+  color: var(--workspace-muted);
+  font-size: 14px;
+}
+
+.availability-results > div p {
+  margin-top: 5px;
+}
+
+.availability-staff > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--workspace-rule);
+}
+
+.availability-staff h3 {
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.availability-windows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.availability-windows li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 8px;
+  background: var(--workspace-paper);
+}
+
+.availability-windows strong {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 680px) {
+  .availability-form,
+  .availability-staff > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

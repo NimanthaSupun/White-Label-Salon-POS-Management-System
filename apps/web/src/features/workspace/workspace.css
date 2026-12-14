@@ -74,7 +74,7 @@
   background: #920b17;
 }
 
-.workspace-nav a[aria-current="page"] {
+.workspace-nav a:is([aria-current="page"], [aria-current="location"]) {
   border-color: #d38087;
   background: #a41a24;
   color: #fff;

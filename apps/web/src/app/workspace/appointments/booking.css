@@ -1,0 +1,100 @@
+.booking-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--workspace-accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.booking-content,
+.booking-search,
+.booking-services {
+  display: grid;
+  gap: 14px;
+}
+
+.booking-editor,
+.booking-search,
+.booking-context {
+  width: min(100%, 720px);
+}
+
+.booking-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+}
+
+.booking-context div,
+.booking-services li {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.booking-context span,
+.booking-context p,
+.booking-services span,
+.booking-help {
+  color: var(--workspace-muted);
+  font-size: 14px;
+}
+
+.booking-context p {
+  width: 100%;
+}
+
+.booking-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.booking-editor select,
+.booking-editor textarea {
+  width: 100%;
+  min-height: 47px;
+  padding: 10px 12px;
+  border: 1px solid #9c7478;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.booking-editor input {
+  min-width: 0;
+}
+
+.booking-search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.booking-search-form .workspace-field {
+  width: min(100%, 350px);
+}
+
+.booking-search-form .workspace-sign-out {
+  min-height: 47px;
+}
+
+.booking-services li {
+  padding-top: 12px;
+  border-top: 1px solid var(--workspace-rule);
+}
+
+.booking-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .booking-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

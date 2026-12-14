@@ -1,0 +1,569 @@
+import { createHash } from 'node:crypto';
+import {
+  ConflictException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { PrismaService } from '../../database/prisma.service';
+import { Prisma } from '../../generated/prisma/client';
+import type {
+  readCustomer,
+  readLineCreate,
+  readLineUpdate,
+} from './checkout.dto';
+
+const pageSize = 20;
+const maxLines = 50;
+const maxSubtotal = new Prisma.Decimal('999999999999.99');
+const headerSelect = {
+  id: true,
+  appointmentId: true,
+  customerId: true,
+  updatedAt: true,
+  currency: true,
+  customer: { select: { displayName: true } },
+} satisfies Prisma.SaleSelect;
+const select = {
+  ...headerSelect,
+  lines: {
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      serviceId: true,
+      productId: true,
+      appointmentServiceId: true,
+      staffId: true,
+      requestHash: true,
+      quantity: true,
+      unitPrice: true,
+      variablePrice: true,
+      nameSnapshot: true,
+      unitSnapshot: true,
+      staff: { select: { displayName: true } },
+    },
+  },
+} satisfies Prisma.SaleSelect;
+
+type Draft = Prisma.SaleGetPayload<{ select: typeof select }>;
+type Header = Prisma.SaleGetPayload<{ select: typeof headerSelect }>;
+type LineValue = { quantity: Prisma.Decimal; unitPrice: Prisma.Decimal | null };
+
+function summary({
+  id,
+  appointmentId,
+  customerId,
+  currency,
+  customer,
+  updatedAt,
+}: Header) {
+  return {
+    id,
+    appointmentId,
+    customerId,
+    currency,
+    customerName: customer?.displayName ?? null,
+    revision: updatedAt.toISOString(),
+  };
+}
+
+function lineAmount(line: LineValue) {
+  return (
+    line.unitPrice
+      ?.times(line.quantity)
+      .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) ?? null
+  );
+}
+
+function subtotal(lines: LineValue[]) {
+  return lines.reduce(
+    (value, line) => value.plus(lineAmount(line) ?? 0),
+    new Prisma.Decimal(0),
+  );
+}
+
+function toDraft({ lines, ...header }: Draft) {
+  return {
+    ...summary(header),
+    subtotal: subtotal(lines).toFixed(2),
+    unpriced: lines.filter((line) => line.unitPrice === null).length,
+    lines: lines.map((line) => ({
+      id: line.id,
+      kind: line.serviceId ? 'service' : 'product',
+      name: line.nameSnapshot,
+      unit: line.unitSnapshot,
+      staffId: line.staffId,
+      staffName: line.staff?.displayName ?? null,
+      fromAppointment: line.appointmentServiceId !== null,
+      quantity: line.quantity.toFixed(line.serviceId ? 0 : 3),
+      variablePrice: line.variablePrice,
+      unitPrice: line.unitPrice?.toFixed(2) ?? null,
+      lineTotal: lineAmount(line)?.toFixed(2) ?? null,
+    })),
+  };
+}
+
+function conflict(code: string, message: string) {
+  return new ConflictException({ code, message });
+}
+
+function checkSubtotal(lines: LineValue[]) {
+  if (subtotal(lines).gt(maxSubtotal))
+    throw conflict('checkout_total', 'The draft exceeds the maximum subtotal');
+}
+
+@Injectable()
+export class CheckoutService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(page: number) {
+    const rows = await this.prisma.client.sale
+      .findMany({
+        where: { status: 'DRAFT' },
+        select: headerSelect,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize + 1,
+      })
+      .catch(() => {
+        throw new ServiceUnavailableException(
+          'Checkout drafts are unavailable',
+        );
+      });
+    return {
+      items: rows.slice(0, pageSize).map(summary),
+      page,
+      hasNext: rows.length > pageSize,
+    };
+  }
+
+  async staff() {
+    return this.prisma.client.staff
+      .findMany({
+        where: { archivedAt: null },
+        select: { id: true, displayName: true, employeeCode: true },
+        orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
+      })
+      .catch(() => {
+        throw new ServiceUnavailableException('Staff choices are unavailable');
+      });
+  }
+
+  async get(id: string) {
+    const draft = await this.prisma.client.sale
+      .findUnique({ where: { id }, select })
+      .catch(() => {
+        throw new ServiceUnavailableException('Checkout draft is unavailable');
+      });
+    if (!draft) throw new NotFoundException('Checkout draft not found');
+    return toDraft(draft);
+  }
+
+  async create(id: string, actor: string) {
+    try {
+      return await this.prisma.client.$transaction(async (tx) => {
+        const draft = await tx.sale.create({
+          data: { id, cashierUserId: actor },
+          select,
+        });
+        await this.audit(tx, 'sale.draft_created', id, actor);
+        return toDraft(draft);
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const existing = await this.prisma.client.sale
+          .findUnique({
+            where: { id },
+            select: { ...select, cashierUserId: true },
+          })
+          .catch(() => null);
+        if (existing?.cashierUserId === actor && !existing.appointmentId)
+          return toDraft(existing);
+        if (existing)
+          throw conflict('checkout_request', 'Start a new checkout request');
+      }
+      throw new ServiceUnavailableException(
+        'Could not confirm the checkout draft',
+      );
+    }
+  }
+
+  async fromAppointment(id: string, actor: string) {
+    try {
+      return await this.prisma.client.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM appointments WHERE id = ${id}::uuid FOR UPDATE`;
+          const existing = await tx.sale.findUnique({
+            where: { appointmentId: id },
+            select,
+          });
+          if (existing) return toDraft(existing);
+          const appointment = await tx.appointment.findUnique({
+            where: { id },
+            select: {
+              status: true,
+              customerId: true,
+              services: {
+                orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+                select: {
+                  id: true,
+                  serviceId: true,
+                  staffId: true,
+                  serviceNameSnapshot: true,
+                  quotedPrice: true,
+                },
+              },
+            },
+          });
+          if (!appointment)
+            throw new NotFoundException('Appointment not found');
+          if (
+            appointment.status !== 'COMPLETED' ||
+            !appointment.services.length
+          )
+            throw conflict(
+              'checkout_appointment',
+              'Only completed appointments with services can open a checkout',
+            );
+          if (appointment.services.length > maxLines)
+            throw conflict(
+              'checkout_line_limit',
+              'The appointment exceeds the draft line limit',
+            );
+          const lines = appointment.services.map((service) => ({
+            serviceId: service.serviceId,
+            appointmentServiceId: service.id,
+            staffId: service.staffId,
+            nameSnapshot: service.serviceNameSnapshot,
+            unitSnapshot: 'service',
+            quantity: new Prisma.Decimal(1),
+            unitPrice: service.quotedPrice,
+            variablePrice: service.quotedPrice === null,
+          }));
+          checkSubtotal(lines);
+          const draft = await tx.sale.create({
+            data: {
+              appointmentId: id,
+              customerId: appointment.customerId,
+              cashierUserId: actor,
+              lines: { create: lines },
+            },
+            select,
+          });
+          await this.audit(
+            tx,
+            'sale.appointment_draft_created',
+            draft.id,
+            actor,
+            id,
+          );
+          return toDraft(draft);
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      );
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new ServiceUnavailableException(
+        'Could not open the appointment checkout',
+      );
+    }
+  }
+
+  changeCustomer(id: string, input: ReturnType<typeof readCustomer>) {
+    return this.edit(id, async (tx, draft) => {
+      this.checkRevision(draft, input.revision);
+      if (draft.appointmentId)
+        throw conflict(
+          'checkout_customer_linked',
+          'This draft uses the appointment customer',
+        );
+      if (input.customerId) {
+        const [customer] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM customers WHERE id = ${input.customerId}::uuid AND archived_at IS NULL FOR SHARE
+        `;
+        if (!customer)
+          throw conflict('checkout_customer', 'Select an active customer');
+      }
+      return toDraft(
+        await tx.sale.update({
+          where: { id },
+          data: {
+            customerId: input.customerId,
+            updatedAt: this.nextRevision(draft),
+          },
+          select,
+        }),
+      );
+    });
+  }
+
+  addLine(
+    id: string,
+    { revision, requestId, ...input }: ReturnType<typeof readLineCreate>,
+  ) {
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify(input))
+      .digest('hex');
+    return this.edit(id, async (tx, draft) => {
+      const saved = draft.lines.find((line) => line.id === requestId);
+      if (saved) {
+        if (saved.requestHash === requestHash) return toDraft(draft);
+        throw conflict(
+          'checkout_request',
+          'This request already added a different line',
+        );
+      }
+      this.checkRevision(draft, revision);
+      if (draft.lines.length >= maxLines)
+        throw conflict(
+          'checkout_line_limit',
+          'A draft can contain up to 50 lines',
+        );
+      const catalog = await this.catalogItem(tx, input.kind, input.itemId);
+      const values = await this.lineValues(
+        tx,
+        input.kind === 'service',
+        catalog.variablePrice,
+        catalog.unitPrice,
+        input,
+      );
+      checkSubtotal([...draft.lines, values]);
+      await tx.saleLine.create({
+        data: {
+          id: requestId,
+          requestHash,
+          saleId: id,
+          ...catalog,
+          ...values,
+        },
+      });
+      return this.touch(tx, draft);
+    });
+  }
+
+  updateLine(
+    id: string,
+    lineId: string,
+    input: ReturnType<typeof readLineUpdate>,
+  ) {
+    return this.edit(id, async (tx, draft) => {
+      this.checkRevision(draft, input.revision);
+      const line = draft.lines.find((entry) => entry.id === lineId);
+      if (!line) throw new NotFoundException('Checkout line not found');
+      const values = line.appointmentServiceId
+        ? this.appointmentLineValues(line, input)
+        : await this.lineValues(
+            tx,
+            !!line.serviceId,
+            line.variablePrice,
+            line.unitPrice,
+            input,
+          );
+      checkSubtotal(
+        draft.lines.map((entry) => (entry.id === lineId ? values : entry)),
+      );
+      await tx.saleLine.update({ where: { id: lineId }, data: values });
+      return this.touch(tx, draft);
+    });
+  }
+
+  removeLine(id: string, lineId: string, revision: string) {
+    return this.edit(id, async (tx, draft) => {
+      this.checkRevision(draft, revision);
+      const line = draft.lines.find((entry) => entry.id === lineId);
+      if (!line) throw new NotFoundException('Checkout line not found');
+      if (line.appointmentServiceId)
+        throw conflict(
+          'checkout_linked',
+          'The completed appointment service stays attached',
+        );
+      await tx.saleLine.delete({ where: { id: lineId } });
+      return this.touch(tx, draft);
+    });
+  }
+
+  private async edit(
+    id: string,
+    change: (
+      tx: Prisma.TransactionClient,
+      draft: Draft,
+    ) => Promise<ReturnType<typeof toDraft>>,
+  ) {
+    try {
+      return await this.prisma.client.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM sales WHERE id = ${id}::uuid FOR UPDATE`;
+          const draft = await tx.sale.findUnique({
+            where: { id, status: 'DRAFT' },
+            select,
+          });
+          if (!draft) throw new NotFoundException('Checkout draft not found');
+          return change(tx, draft);
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      );
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw conflict(
+          'checkout_request',
+          'This line request is already in use',
+        );
+      throw new ServiceUnavailableException(
+        'Could not confirm the draft change',
+      );
+    }
+  }
+
+  private checkRevision(draft: Draft, revision: string) {
+    if (draft.updatedAt.toISOString() !== revision)
+      throw conflict(
+        'checkout_stale',
+        'The draft changed. Review its latest contents',
+      );
+  }
+
+  private nextRevision(draft: Draft) {
+    return new Date(Math.max(Date.now(), draft.updatedAt.getTime() + 1));
+  }
+
+  private async touch(tx: Prisma.TransactionClient, draft: Draft) {
+    return toDraft(
+      await tx.sale.update({
+        where: { id: draft.id },
+        data: { updatedAt: this.nextRevision(draft) },
+        select,
+      }),
+    );
+  }
+
+  private priced(
+    variable: boolean,
+    saved: Prisma.Decimal | null,
+    value: string | null,
+  ) {
+    if (!variable && value !== null)
+      throw conflict(
+        'checkout_fixed_price',
+        'Fixed-price items use their saved price',
+      );
+    return variable
+      ? value !== null
+        ? new Prisma.Decimal(value)
+        : null
+      : saved;
+  }
+
+  private appointmentLineValues(
+    line: Draft['lines'][number],
+    input: ReturnType<typeof readLineUpdate>,
+  ) {
+    if (!line.quantity.eq(input.quantity) || line.staffId !== input.staffId)
+      throw conflict(
+        'checkout_linked',
+        'Appointment quantity and stylist come from the completed service',
+      );
+    return {
+      quantity: line.quantity,
+      staffId: line.staffId,
+      unitPrice: this.priced(
+        line.variablePrice,
+        line.unitPrice,
+        input.unitPrice,
+      ),
+    };
+  }
+
+  private async lineValues(
+    tx: Prisma.TransactionClient,
+    service: boolean,
+    variable: boolean,
+    saved: Prisma.Decimal | null,
+    input: Omit<ReturnType<typeof readLineUpdate>, 'revision'>,
+  ) {
+    const quantity = new Prisma.Decimal(input.quantity);
+    if (service && (!quantity.isInteger() || !input.staffId))
+      throw conflict(
+        'checkout_service_line',
+        'Services need a whole quantity and a staff member',
+      );
+    if (input.staffId) {
+      const [staff] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM staff WHERE id = ${input.staffId}::uuid AND archived_at IS NULL FOR SHARE
+      `;
+      if (!staff)
+        throw conflict('checkout_staff', 'Select an active staff member');
+    }
+    return {
+      quantity,
+      staffId: input.staffId,
+      unitPrice: this.priced(variable, saved, input.unitPrice),
+    };
+  }
+
+  private async catalogItem(
+    tx: Prisma.TransactionClient,
+    kind: 'service' | 'product',
+    id: string,
+  ) {
+    if (kind === 'product') {
+      const [item] = await tx.$queryRaw<
+        {
+          name: string;
+          unit: string;
+          price: Prisma.Decimal;
+        }[]
+      >`SELECT name, unit, selling_price AS price FROM products WHERE id = ${id}::uuid AND active FOR SHARE`;
+      if (item)
+        return {
+          productId: id,
+          nameSnapshot: item.name,
+          unitSnapshot: item.unit,
+          variablePrice: false,
+          unitPrice: item.price,
+        };
+    } else {
+      const [item] = await tx.$queryRaw<
+        { name: string; price: Prisma.Decimal; variable: boolean }[]
+      >`
+        SELECT s.name, s.base_price AS price, (s.price_mode = 'VARIABLE') AS variable
+        FROM services s JOIN service_categories c ON c.id = s.category_id
+        WHERE s.id = ${id}::uuid AND s.active AND c.active FOR SHARE OF s
+      `;
+      if (item)
+        return {
+          serviceId: id,
+          nameSnapshot: item.name,
+          unitSnapshot: 'service',
+          variablePrice: item.variable,
+          unitPrice: item.variable ? null : item.price,
+        };
+    }
+    throw conflict('checkout_item', 'Select an active catalog item');
+  }
+
+  private audit(
+    tx: Prisma.TransactionClient,
+    action: string,
+    targetId: string,
+    actorUserId: string,
+    appointmentId?: string,
+  ) {
+    return tx.auditEvent.create({
+      data: {
+        action,
+        actorUserId,
+        targetType: 'Sale',
+        targetId,
+        changes: appointmentId ? { appointmentId } : undefined,
+      },
+    });
+  }
+}

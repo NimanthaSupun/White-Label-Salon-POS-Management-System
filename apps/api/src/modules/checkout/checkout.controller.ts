@@ -1,0 +1,111 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import { RequireCapability } from '../../auth/access';
+import { authenticatedSession, type AuthRequest } from '../../auth/auth.guard';
+import {
+  checkoutId,
+  readCustomer,
+  readDraftCreate,
+  readDraftList,
+  readDraftRevision,
+  readLineCreate,
+  readLineUpdate,
+} from './checkout.dto';
+import { CheckoutService } from './checkout.service';
+
+@Controller('sales')
+@RequireCapability('checkout:draft')
+export class CheckoutController {
+  constructor(private readonly checkout: CheckoutService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  list(@Query() query: unknown) {
+    return this.checkout.list(readDraftList(query));
+  }
+
+  @Get('staff-options')
+  @Header('Cache-Control', 'no-store')
+  staff() {
+    return this.checkout.staff();
+  }
+
+  @Get(':id')
+  @Header('Cache-Control', 'no-store')
+  get(@Param('id') id: string) {
+    return this.checkout.get(checkoutId(id));
+  }
+
+  @Post()
+  @Header('Cache-Control', 'no-store')
+  create(@Req() request: AuthRequest, @Body() body: unknown) {
+    return this.checkout.create(
+      readDraftCreate(body),
+      authenticatedSession(request).user.id,
+    );
+  }
+
+  @Post('from-appointment/:appointmentId')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  fromAppointment(
+    @Req() request: AuthRequest,
+    @Param('appointmentId') id: string,
+  ) {
+    return this.checkout.fromAppointment(
+      checkoutId(id),
+      authenticatedSession(request).user.id,
+    );
+  }
+
+  @Patch(':id/customer')
+  @Header('Cache-Control', 'no-store')
+  customer(@Param('id') id: string, @Body() body: unknown) {
+    return this.checkout.changeCustomer(checkoutId(id), readCustomer(body));
+  }
+
+  @Post(':id/lines')
+  @Header('Cache-Control', 'no-store')
+  addLine(@Param('id') id: string, @Body() body: unknown) {
+    return this.checkout.addLine(checkoutId(id), readLineCreate(body));
+  }
+
+  @Patch(':id/lines/:lineId')
+  @Header('Cache-Control', 'no-store')
+  updateLine(
+    @Param('id') id: string,
+    @Param('lineId') lineId: string,
+    @Body() body: unknown,
+  ) {
+    return this.checkout.updateLine(
+      checkoutId(id),
+      checkoutId(lineId),
+      readLineUpdate(body),
+    );
+  }
+
+  @Post(':id/lines/:lineId/remove')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  removeLine(
+    @Param('id') id: string,
+    @Param('lineId') lineId: string,
+    @Body() body: unknown,
+  ) {
+    return this.checkout.removeLine(
+      checkoutId(id),
+      checkoutId(lineId),
+      readDraftRevision(body),
+    );
+  }
+}

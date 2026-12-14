@@ -4,7 +4,7 @@ import { useFormStatus } from "react-dom";
 import { saveCatalogEntry } from "./catalog-actions";
 import type { CatalogService, Category, ServiceOptions } from "./catalog";
 
-function StatusField({ active }: { active: boolean }) {
+export function StatusField({ active }: { active: boolean }) {
   return (
     <div className="workspace-field">
       <label htmlFor="catalog-status">Status</label>
@@ -20,7 +20,7 @@ function StatusField({ active }: { active: boolean }) {
   );
 }
 
-function SaveButton({ label }: { label: string }) {
+export function SaveButton({ label }: { label: string }) {
   const { pending } = useFormStatus();
   return (
     <button type="submit" className="workspace-primary" disabled={pending}>
