@@ -52,6 +52,12 @@ export class CheckoutController {
     return this.checkout.get(checkoutId(id));
   }
 
+  @Get(':id/receipt')
+  @Header('Cache-Control', 'no-store')
+  receipt(@Param('id') id: string) {
+    return this.checkout.receipt(checkoutId(id));
+  }
+
   @Post()
   @Header('Cache-Control', 'no-store')
   create(@Req() request: AuthRequest, @Body() body: unknown) {

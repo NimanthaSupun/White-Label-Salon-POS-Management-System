@@ -182,6 +182,56 @@ export class CheckoutService {
     return toDraft(draft);
   }
 
+  async receipt(id: string) {
+    const sale = await this.get(id);
+    const { currency, status, postedAt, receiptNumber, total } = sale;
+    if (status !== 'POSTED' || !postedAt || !receiptNumber || total === null)
+      throw new NotFoundException('Posted receipt not found');
+
+    const salon = await this.prisma.client.salonSettings
+      .findUnique({
+        where: { id: 'default' },
+        select: {
+          businessName: true,
+          logoUrl: true,
+          address: true,
+          phone: true,
+          brNumber: true,
+        },
+      })
+      .catch(() => {
+        throw new ServiceUnavailableException(
+          'Receipt branding is unavailable',
+        );
+      });
+
+    return {
+      salon,
+      receiptNumber,
+      postedAt,
+      currency,
+      total,
+      lines: sale.lines.map(
+        ({ id, name, unit, quantity, unitPrice, lineTotal }) => ({
+          id,
+          name,
+          unit,
+          quantity,
+          unitPrice,
+          lineTotal,
+        }),
+      ),
+      payments: sale.payments.map(
+        ({ method, amount, cashTendered, change }) => ({
+          method,
+          amount,
+          cashTendered,
+          change,
+        }),
+      ),
+    };
+  }
+
   async create(id: string, actor: string) {
     try {
       return await this.prisma.client.$transaction(async (tx) => {

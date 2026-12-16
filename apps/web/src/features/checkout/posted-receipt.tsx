@@ -34,6 +34,13 @@ export function PostedReceipt({ sale }: { sale: CheckoutDraft }) {
             </Link>
           )}
         </div>
+        <Link
+          className="workspace-primary"
+          href={`${checkoutPath}/${sale.id}/print`}
+          prefetch={false}
+        >
+          Print receipt
+        </Link>
       </div>
       <div className="checkout-layout">
         <section

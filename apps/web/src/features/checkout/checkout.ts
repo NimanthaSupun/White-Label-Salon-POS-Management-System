@@ -36,6 +36,25 @@ export type CheckoutSummary = {
   receiptNumber: string | null;
   postedAt: string | null;
 };
+
+export type PrintableReceipt = {
+  salon: {
+    businessName: string;
+    logoUrl: string | null;
+    address: string | null;
+    phone: string | null;
+    brNumber: string | null;
+  } | null;
+  receiptNumber: string;
+  postedAt: string;
+  currency: string;
+  total: string;
+  lines: Pick<
+    CheckoutLine,
+    "id" | "name" | "unit" | "quantity" | "unitPrice" | "lineTotal"
+  >[];
+  payments: Omit<CheckoutDraft["payments"][number], "reference">[];
+};
 export type CheckoutLine = {
   id: string;
   kind: ItemKind;

@@ -108,6 +108,7 @@ describe('Authentication (e2e)', () => {
     create: jest.fn(),
     fromAppointment: jest.fn(),
     addLine: jest.fn(),
+    receipt: jest.fn(),
   };
   const availabilityUrl = '/api/v1/appointments/availability';
   const availability = { options: jest.fn(), find: jest.fn() };
@@ -211,6 +212,9 @@ describe('Authentication (e2e)', () => {
     checkout.create.mockReset().mockResolvedValue({ id: customerId });
     checkout.fromAppointment.mockReset().mockResolvedValue({ id: customerId });
     checkout.addLine.mockReset().mockResolvedValue({ id: customerId });
+    checkout.receipt.mockReset().mockResolvedValue({
+      receiptNumber: 'POS-000001',
+    });
     stock.lowStock
       .mockReset()
       .mockResolvedValue({ items: [], page: 1, hasNext: false });
@@ -1466,6 +1470,30 @@ describe('Authentication (e2e)', () => {
     });
     await sign(`${url}/from-appointment/${customerId}`).expect(200);
     expect(checkout.fromAppointment).toHaveBeenCalledWith(customerId, user.id);
+  });
+
+  it('serves printable receipts only to authorized checkout staff', async () => {
+    const get = (id = customerId) =>
+      request(app.getHttpServer()).get(`/api/v1/sales/${id}/receipt`);
+
+    await get().expect(401);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.STYLIST },
+    });
+    await get().set('Cookie', cookie).expect(403);
+    auth.findActiveSession.mockResolvedValue({
+      ...session,
+      user: { ...user, role: SalonRole.RECEPTIONIST },
+    });
+    await get('invalid').set('Cookie', cookie).expect(400);
+    expect(checkout.receipt).not.toHaveBeenCalled();
+
+    await get()
+      .set('Cookie', cookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(200, { receiptNumber: 'POS-000001' });
+    expect(checkout.receipt).toHaveBeenCalledWith(customerId);
   });
 
   it('authorizes and validates sale posting at the HTTP boundary', async () => {
