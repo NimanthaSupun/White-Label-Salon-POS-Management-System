@@ -64,6 +64,8 @@ model User {
   stockMovements           StockMovement[]
   checkoutDrafts           Sale[]
   postedSales              Sale[]                     @relation("SalePoster")
+  billDiscounts            Sale[]                     @relation("BillDiscountAuthor")
+  itemDiscounts            SaleLine[]                 @relation("ItemDiscountAuthor")
 
   @@map("users")
 }
@@ -435,27 +437,45 @@ enum SaleStatus {
   @@map("sale_status")
 }
 
+enum DiscountKind {
+  PERCENTAGE
+  FIXED_AMOUNT
+
+  @@map("discount_kind")
+}
+
 model Sale {
-  id                   String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  appointmentId        String?      @unique @map("appointment_id") @db.Uuid
-  customerId           String?      @map("customer_id") @db.Uuid
-  cashierUserId        String       @map("cashier_user_id") @db.Uuid
-  status               SaleStatus   @default(DRAFT)
-  currency             String       @default("LKR") @db.VarChar(3)
-  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  appointment          Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  customer             Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  cashier              User         @relation(fields: [cashierUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id                   String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appointmentId        String?       @unique @map("appointment_id") @db.Uuid
+  customerId           String?       @map("customer_id") @db.Uuid
+  cashierUserId        String        @map("cashier_user_id") @db.Uuid
+  status               SaleStatus    @default(DRAFT)
+  currency             String        @default("LKR") @db.VarChar(3)
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  appointment          Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customer             Customer?     @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cashier              User          @relation(fields: [cashierUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   lines                SaleLine[]
-  receiptNumber        BigInt?      @unique @map("receipt_number")
-  total                Decimal?     @db.Decimal(14, 2)
-  customerNameSnapshot String?      @map("customer_name_snapshot") @db.VarChar(160)
-  postedAt             DateTime?    @map("posted_at") @db.Timestamptz(3)
-  postedByUserId       String?      @map("posted_by_user_id") @db.Uuid
-  postRequestId        String?      @unique @map("post_request_id") @db.Uuid
-  postRequestHash      String?      @map("post_request_hash") @db.VarChar(64)
-  postedBy             User?        @relation("SalePoster", fields: [postedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  receiptNumber        BigInt?       @unique @map("receipt_number")
+  total                Decimal?      @db.Decimal(14, 2)
+  billDiscountKind     DiscountKind? @map("bill_discount_kind")
+  billDiscountValue    Decimal?      @map("bill_discount_value") @db.Decimal(14, 2)
+  billDiscountReason   String?       @map("bill_discount_reason") @db.VarChar(250)
+  billDiscountByUserId String?       @map("bill_discount_by_user_id") @db.Uuid
+  billDiscountBy       User?         @relation("BillDiscountAuthor", fields: [billDiscountByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  billDiscountAt       DateTime?     @map("bill_discount_at") @db.Timestamptz(3)
+  itemDiscountTotal    Decimal       @default(0) @map("item_discount_total") @db.Decimal(14, 2)
+  billDiscountAmount   Decimal       @default(0) @map("bill_discount_amount") @db.Decimal(14, 2)
+  /// STORED generated columns in PostgreSQL. Omit both from writes.
+  totalDiscount        Decimal       @default(dbgenerated("(item_discount_total + bill_discount_amount)")) @map("total_discount") @db.Decimal(14, 2)
+  grossSubtotal        Decimal?      @default(dbgenerated("((total + item_discount_total) + bill_discount_amount)")) @map("gross_subtotal") @db.Decimal(14, 2)
+  customerNameSnapshot String?       @map("customer_name_snapshot") @db.VarChar(160)
+  postedAt             DateTime?     @map("posted_at") @db.Timestamptz(3)
+  postedByUserId       String?       @map("posted_by_user_id") @db.Uuid
+  postRequestId        String?       @unique @map("post_request_id") @db.Uuid
+  postRequestHash      String?       @map("post_request_hash") @db.VarChar(64)
+  postedBy             User?         @relation("SalePoster", fields: [postedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   payments             Payment[]
 
   @@index([customerId])
@@ -464,28 +484,39 @@ model Sale {
 }
 
 model SaleLine {
-  id                   String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  saleId               String              @map("sale_id") @db.Uuid
-  serviceId            String?             @map("service_id") @db.Uuid
-  productId            String?             @map("product_id") @db.Uuid
-  appointmentServiceId String?             @unique @map("appointment_service_id") @db.Uuid
-  staffId              String?             @map("staff_id") @db.Uuid
-  quantity             Decimal             @db.Decimal(14, 3)
-  nameSnapshot         String              @map("name_snapshot") @db.VarChar(160)
-  unitSnapshot         String              @map("unit_snapshot") @db.VarChar(24)
-  variablePrice        Boolean             @default(false) @map("variable_price")
-  unitPrice            Decimal?            @map("unit_price") @db.Decimal(14, 2)
-  requestHash          String?             @map("request_hash") @db.VarChar(64)
-  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  sale                 Sale                @relation(fields: [saleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  service              Service?            @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  product              Product?            @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  appointmentService   AppointmentService? @relation(fields: [appointmentServiceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  staff                Staff?              @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  stockLocationId      String?             @map("stock_location_id") @db.Uuid
-  stockLocation        StockLocation?      @relation(fields: [stockLocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  staffNameSnapshot    String?             @map("staff_name_snapshot") @db.VarChar(160)
-  movement             StockMovement?
+  id                    String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  saleId                String              @map("sale_id") @db.Uuid
+  serviceId             String?             @map("service_id") @db.Uuid
+  productId             String?             @map("product_id") @db.Uuid
+  appointmentServiceId  String?             @unique @map("appointment_service_id") @db.Uuid
+  staffId               String?             @map("staff_id") @db.Uuid
+  quantity              Decimal             @db.Decimal(14, 3)
+  nameSnapshot          String              @map("name_snapshot") @db.VarChar(160)
+  unitSnapshot          String              @map("unit_snapshot") @db.VarChar(24)
+  variablePrice         Boolean             @default(false) @map("variable_price")
+  unitPrice             Decimal?            @map("unit_price") @db.Decimal(14, 2)
+  itemDiscountKind      DiscountKind?       @map("item_discount_kind")
+  itemDiscountValue     Decimal?            @map("item_discount_value") @db.Decimal(14, 2)
+  itemDiscountReason    String?             @map("item_discount_reason") @db.VarChar(250)
+  itemDiscountByUserId  String?             @map("item_discount_by_user_id") @db.Uuid
+  itemDiscountBy        User?               @relation("ItemDiscountAuthor", fields: [itemDiscountByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  itemDiscountAt        DateTime?           @map("item_discount_at") @db.Timestamptz(3)
+  itemDiscountAmount    Decimal             @default(0) @map("item_discount_amount") @db.Decimal(14, 2)
+  allocatedBillDiscount Decimal             @default(0) @map("allocated_bill_discount") @db.Decimal(14, 2)
+  /// STORED generated columns in PostgreSQL. Both are null until priced.
+  grossAmount           Decimal?            @default(dbgenerated("round((quantity * unit_price), 2)")) @map("gross_amount") @db.Decimal(14, 2)
+  netAmount             Decimal?            @default(dbgenerated("((round((quantity * unit_price), 2) - item_discount_amount) - allocated_bill_discount)")) @map("net_amount") @db.Decimal(14, 2)
+  requestHash           String?             @map("request_hash") @db.VarChar(64)
+  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  sale                  Sale                @relation(fields: [saleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  service               Service?            @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  product               Product?            @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appointmentService    AppointmentService? @relation(fields: [appointmentServiceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  staff                 Staff?              @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  stockLocationId       String?             @map("stock_location_id") @db.Uuid
+  stockLocation         StockLocation?      @relation(fields: [stockLocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  staffNameSnapshot     String?             @map("staff_name_snapshot") @db.VarChar(160)
+  movement              StockMovement?
 
   @@unique([id, productId, stockLocationId], map: "sale_lines_stock_origin_key")
   @@index([saleId, createdAt, id])
