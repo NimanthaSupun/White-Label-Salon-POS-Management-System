@@ -55,7 +55,16 @@ export type PrintableReceipt = {
   >[];
   payments: Omit<CheckoutDraft["payments"][number], "reference">[];
 };
+export type Discount = {
+  kind: "PERCENTAGE" | "FIXED_AMOUNT";
+  value: string;
+  reason?: string;
+};
 export type CheckoutLine = {
+  itemDiscount: Discount | null;
+  itemDiscountAmount: string;
+  allocatedBillDiscount: string;
+  netAmount: string | null;
   id: string;
   kind: ItemKind;
   name: string;
@@ -69,6 +78,13 @@ export type CheckoutLine = {
   lineTotal: string | null;
 };
 export type CheckoutDraft = CheckoutSummary & {
+  discountEntryEnabled: boolean;
+  hasDiscount: boolean;
+  billDiscount: Discount | null;
+  billDiscountAmount: string;
+  itemDiscountTotal: string;
+  totalDiscount: string;
+  payable: string | null;
   subtotal: string;
   unpriced: number;
   lines: CheckoutLine[];
@@ -109,6 +125,16 @@ export function cartPath(id: string, kind: ItemKind = "service", q = "") {
 }
 
 const errors: Readonly<Record<string, string>> = {
+  discount_reason:
+    "Enter a reason of 3–250 characters without control characters.",
+  discount_value:
+    "Use a positive discount with up to two decimal places that saves at least one cent.",
+  discount_base:
+    "The discount exceeds the eligible amount. Reduce it or remove it before changing the cart.",
+  discount_cap: "Reduce the discount to stay within the permitted limit.",
+  discount_payable: "Leave at least LKR 0.01 payable after discounts.",
+  checkout_posted:
+    "This sale was already posted. Compare the receipt with the payment you received before collecting anything else.",
   access: "Your role does not have access to checkout.",
   fields: "Check the selected item, quantity, staff member, and price.",
   save: "Couldn’t confirm the change. Review the draft and try again.",

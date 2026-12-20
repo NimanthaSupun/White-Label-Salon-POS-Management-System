@@ -283,6 +283,7 @@ describe('Authentication (e2e)', () => {
           'inventory:receive',
           'checkout:draft',
           'checkout:post',
+          'checkout:discount',
           'appointments:availability',
           'appointments:create',
           'appointments:read',
@@ -1463,11 +1464,15 @@ describe('Authentication (e2e)', () => {
     }
     expect(checkout.addLine).not.toHaveBeenCalled();
     await sign(lineUrl).send(line).expect(201);
-    expect(checkout.addLine).toHaveBeenCalledWith(customerId, {
-      ...line,
-      staffId: null,
-      unitPrice: null,
-    });
+    expect(checkout.addLine).toHaveBeenCalledWith(
+      customerId,
+      {
+        ...line,
+        staffId: null,
+        unitPrice: null,
+      },
+      { ...user, role: SalonRole.RECEPTIONIST },
+    );
     await sign(`${url}/from-appointment/${customerId}`).expect(200);
     expect(checkout.fromAppointment).toHaveBeenCalledWith(customerId, user.id);
   });
@@ -1552,7 +1557,7 @@ describe('Authentication (e2e)', () => {
           },
         ],
       },
-      user.id,
+      { ...user, role: SalonRole.RECEPTIONIST },
     );
   });
 });

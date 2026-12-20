@@ -1,3 +1,4 @@
+import { Savings } from "@/features/checkout/discount-controls";
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -49,8 +50,24 @@ export default async function CheckoutPayment({
   if (result.status === "unavailable")
     return <WorkspaceUnavailable path={path} />;
   const draft = result.data;
-  if (draft.status === "POSTED") redirect(cart);
-  if (!draft.lines.length || draft.unpriced)
+  if (draft.status === "POSTED")
+    redirect(query.error ? `${cart}?error=checkout_posted` : cart);
+  if (
+    draft.hasDiscount &&
+    !access.session.capabilities.includes("checkout:discount")
+  )
+    return (
+      <WorkspaceShell section="checkout" {...access.session}>
+        <Link className="catalog-link catalog-back" href={cart}>
+          ← Checkout draft
+        </Link>
+        <h1>Payment requires the owner</h1>
+        <p className="workspace-notice" role="status">
+          Only the owner can take payment on a discounted draft.
+        </p>
+      </WorkspaceShell>
+    );
+  if (!draft.lines.length || draft.unpriced || draft.payable == null)
     redirect(`${cart}?error=checkout_incomplete`);
   const error = checkoutError(query.error);
   const attempt = error
@@ -77,12 +94,14 @@ export default async function CheckoutPayment({
         className="workspace-panel workspace-editor catalog-editor"
         aria-labelledby="payment-total"
       >
+        <Savings draft={draft} />
         <div className="checkout-summary">
           <h2 id="payment-total">Amount due</h2>
-          <strong>{formatCatalogPrice(draft.currency, draft.subtotal)}</strong>
+          <strong>{formatCatalogPrice(draft.currency, draft.payable)}</strong>
         </div>
         <p>{draft.customerName ?? "Walk-in"}</p>
         <form
+          key={draft.revision}
           className="checkout-payment-form"
           action={postSale.bind(
             null,
@@ -91,7 +110,7 @@ export default async function CheckoutPayment({
             saved?.requestId ?? randomUUID(),
           )}
         >
-          {draft.subtotal === "0.00" ? (
+          {draft.payable === "0.00" ? (
             <p>This sale has a zero balance.</p>
           ) : (
             <>

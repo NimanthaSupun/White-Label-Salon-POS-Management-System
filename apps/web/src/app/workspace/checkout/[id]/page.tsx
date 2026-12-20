@@ -1,3 +1,7 @@
+import {
+  DiscountControls,
+  Savings,
+} from "@/features/checkout/discount-controls";
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -59,15 +63,27 @@ export default async function CheckoutCart({
   if (draft?.status === "POSTED") {
     return (
       <WorkspaceShell section="checkout" {...access.session}>
+        {query.error === "checkout_posted" && (
+          <p role="alert" className="workspace-notice workspace-error">
+            {checkoutError(query.error)}
+          </p>
+        )}
         <PostedReceipt sale={draft} />
       </WorkspaceShell>
     );
   }
+  const owner = access.session.capabilities.includes("checkout:discount");
+  const editable = !draft?.hasDiscount || owner;
+  const canDiscount =
+    owner &&
+    draft?.discountEntryEnabled &&
+    draft.payable != null &&
+    draft.payable !== "0.00";
   const kind = query.kind === "product" ? "product" : "service";
   const q = inventorySearch(query.q);
   const [catalog, staff, savedSearch, staged] = await Promise.all([
-    draft ? checkoutItems(access.request, kind, q) : null,
-    draft
+    editable && draft ? checkoutItems(access.request, kind, q) : null,
+    editable && draft
       ? readCheckout<CheckoutStaff[]>("sales/staff-options", access.request)
       : null,
     draft && !draft.appointmentId
@@ -157,26 +173,64 @@ export default async function CheckoutCart({
                         From the completed appointment
                       </span>
                     )}
-                    {(!line.fromAppointment || line.variablePrice) && (
-                      <details
-                        open={formDraft?.lineId === line.id || undefined}
-                      >
-                        <summary>Edit line</summary>
-                        <CartLineForm
-                          draft={draft}
-                          line={line}
-                          staff={people}
-                          kind={kind}
-                          q={q}
-                          values={
-                            formDraft?.lineId === line.id
-                              ? formDraft.values
-                              : undefined
-                          }
-                        />
-                      </details>
+                    {draft.hasDiscount && line.netAmount != null && (
+                      <div className="checkout-savings">
+                        {line.itemDiscount && (
+                          <div>
+                            <span>Item discount</span>
+                            <span>
+                              −{" "}
+                              {formatCatalogPrice(
+                                draft.currency,
+                                line.itemDiscountAmount,
+                              )}
+                            </span>
+                          </div>
+                        )}
+                        {line.allocatedBillDiscount !== "0.00" && (
+                          <div>
+                            <span>Bill discount share</span>
+                            <span>
+                              −{" "}
+                              {formatCatalogPrice(
+                                draft.currency,
+                                line.allocatedBillDiscount,
+                              )}
+                            </span>
+                          </div>
+                        )}
+                        <div>
+                          <strong>Line net</strong>
+                          <strong>
+                            {formatCatalogPrice(draft.currency, line.netAmount)}
+                          </strong>
+                        </div>
+                      </div>
                     )}
-                    {!line.fromAppointment && (
+                    {canDiscount && line.lineTotal !== "0.00" && (
+                      <DiscountControls draft={draft} line={line} />
+                    )}
+                    {editable &&
+                      (!line.fromAppointment || line.variablePrice) && (
+                        <details
+                          open={formDraft?.lineId === line.id || undefined}
+                        >
+                          <summary>Edit line</summary>
+                          <CartLineForm
+                            draft={draft}
+                            line={line}
+                            staff={people}
+                            kind={kind}
+                            q={q}
+                            values={
+                              formDraft?.lineId === line.id
+                                ? formDraft.values
+                                : undefined
+                            }
+                          />
+                        </details>
+                      )}
+                    {editable && !line.fromAppointment && (
                       <form
                         action={removeCheckoutLine.bind(
                           null,
@@ -200,15 +254,28 @@ export default async function CheckoutCart({
             ) : (
               <p>Add services or retail products to this cart.</p>
             )}
+            {canDiscount && <DiscountControls draft={draft} />}
+            <Savings draft={draft} />
+            {!editable && (
+              <p role="status" className="workspace-notice">
+                Only the owner can change items or take payment on a discounted
+                draft.
+              </p>
+            )}
             <div className="checkout-summary">
               <span>
-                {draft.unpriced ? "Priced subtotal" : "Draft subtotal"}
+                {draft.payable != null ? "Amount due" : "Priced subtotal"}
               </span>
               <strong>
-                {formatCatalogPrice(draft.currency, draft.subtotal)}
+                {formatCatalogPrice(
+                  draft.currency,
+                  draft.payable ?? draft.subtotal,
+                )}
               </strong>
             </div>
-            {draft.lines.length > 0 &&
+            {editable &&
+              draft.payable != null &&
+              draft.lines.length > 0 &&
               draft.unpriced === 0 &&
               access.session.capabilities.includes("checkout:post") && (
                 <Link className="workspace-primary" href={`${path}/payment`}>
@@ -224,78 +291,81 @@ export default async function CheckoutCart({
             )}
           </section>
 
-          <section
-            className="workspace-panel workspace-editor catalog-editor"
-            aria-labelledby="checkout-add"
-          >
-            <h2 id="checkout-add">Add to cart</h2>
-            <nav className="catalog-tabs" aria-label="Cart item types">
-              <Link
-                href={cartPath(id, "service")}
-                aria-current={kind === "service" ? "page" : undefined}
-              >
-                Services
-              </Link>
-              <Link
-                href={cartPath(id, "product")}
-                aria-current={kind === "product" ? "page" : undefined}
-              >
-                Retail products
-              </Link>
-            </nav>
-            <form action={path} method="get" className="catalog-search">
-              {kind === "product" && (
-                <input type="hidden" name="kind" value="product" />
+          {editable && (
+            <section
+              className="workspace-panel workspace-editor catalog-editor"
+              aria-labelledby="checkout-add"
+            >
+              <h2 id="checkout-add">Add to cart</h2>
+              <nav className="catalog-tabs" aria-label="Cart item types">
+                <Link
+                  href={cartPath(id, "service")}
+                  aria-current={kind === "service" ? "page" : undefined}
+                >
+                  Services
+                </Link>
+                <Link
+                  href={cartPath(id, "product")}
+                  aria-current={kind === "product" ? "page" : undefined}
+                >
+                  Retail products
+                </Link>
+              </nav>
+              <form action={path} method="get" className="catalog-search">
+                {kind === "product" && (
+                  <input type="hidden" name="kind" value="product" />
+                )}
+                <div className="workspace-field">
+                  <label htmlFor="checkout-catalog-search">
+                    {kind === "service"
+                      ? "Search service name or code"
+                      : "Search name, SKU, or barcode"}
+                  </label>
+                  <input
+                    id="checkout-catalog-search"
+                    type="search"
+                    name="q"
+                    maxLength={80}
+                    defaultValue={q}
+                    key={q}
+                  />
+                </div>
+                <button className="workspace-sign-out" type="submit">
+                  Search
+                </button>
+              </form>
+              {catalog?.hasNext && (
+                <p className="catalog-muted">
+                  Search to find more specific matches.
+                </p>
               )}
-              <div className="workspace-field">
-                <label htmlFor="checkout-catalog-search">
-                  {kind === "service"
-                    ? "Search service name or code"
-                    : "Search name, SKU, or barcode"}
-                </label>
-                <input
-                  id="checkout-catalog-search"
-                  type="search"
-                  name="q"
-                  maxLength={80}
-                  defaultValue={q}
-                  key={q}
+              {catalog?.items.length ? (
+                <CartLineForm
+                  key={`${kind}-${q}-${draft.revision}-${query.error}`}
+                  draft={draft}
+                  staff={people}
+                  items={catalog.items}
+                  kind={kind}
+                  q={q}
+                  requestId={randomUUID()}
+                  values={
+                    formDraft && !formDraft.lineId
+                      ? formDraft.values
+                      : undefined
+                  }
                 />
-              </div>
-              <button className="workspace-sign-out" type="submit">
-                Search
-              </button>
-            </form>
-            {catalog?.hasNext && (
-              <p className="catalog-muted">
-                Search to find more specific matches.
-              </p>
-            )}
-            {catalog?.items.length ? (
-              <CartLineForm
-                key={`${kind}-${q}-${draft.revision}-${query.error}`}
-                draft={draft}
-                staff={people}
-                items={catalog.items}
-                kind={kind}
-                q={q}
-                requestId={randomUUID()}
-                values={
-                  formDraft && !formDraft.lineId ? formDraft.values : undefined
-                }
-              />
-            ) : (
-              <p>
-                {catalog
-                  ? "No active items match this search."
-                  : "Catalog items are temporarily unavailable."}
-              </p>
-            )}
-            {staff?.status === "unavailable" && (
-              <p role="alert">Staff choices are temporarily unavailable.</p>
-            )}
-          </section>
-
+              ) : (
+                <p>
+                  {catalog
+                    ? "No active items match this search."
+                    : "Catalog items are temporarily unavailable."}
+                </p>
+              )}
+              {staff?.status === "unavailable" && (
+                <p role="alert">Staff choices are temporarily unavailable.</p>
+              )}
+            </section>
+          )}
           <section
             className="workspace-panel workspace-editor catalog-editor"
             aria-labelledby="checkout-customer"

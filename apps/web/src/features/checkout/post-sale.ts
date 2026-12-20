@@ -76,7 +76,7 @@ export async function postSale(
   if (response?.status === 403) redirect("/workspace?notice=checkout-access");
   if (response?.status === 404) notFound();
   const data = await response?.json().catch(() => null);
-  const posted = response?.ok || data?.code === "checkout_posted";
+  const posted = response?.ok;
   const error =
     !fieldsValid || response?.status === 400
       ? "payment_fields"
@@ -87,11 +87,12 @@ export async function postSale(
     paymentCookie,
     access.session.csrfToken,
     access.request.origin,
-    posted || error === "checkout_stale"
+    posted || error === "checkout_stale" || error === "checkout_posted"
       ? null
       : { revision, requestId, values },
     path,
   );
+  if (error === "checkout_posted") redirect(`${receipt}?error=checkout_posted`);
   if (!posted) redirect(`${path}?error=${error}`);
   revalidatePath(checkoutPath);
   revalidatePath(stockPath);

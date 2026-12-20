@@ -48,8 +48,11 @@ export class CheckoutController {
 
   @Get(':id')
   @Header('Cache-Control', 'no-store')
-  get(@Param('id') id: string) {
-    return this.checkout.get(checkoutId(id));
+  get(@Param('id') id: string, @Req() request: AuthRequest) {
+    return this.checkout.get(
+      checkoutId(id),
+      authenticatedSession(request).user,
+    );
   }
 
   @Get(':id/receipt')
@@ -88,13 +91,22 @@ export class CheckoutController {
 
   @Post(':id/lines')
   @Header('Cache-Control', 'no-store')
-  addLine(@Param('id') id: string, @Body() body: unknown) {
-    return this.checkout.addLine(checkoutId(id), readLineCreate(body));
+  addLine(
+    @Req() request: AuthRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.checkout.addLine(
+      checkoutId(id),
+      readLineCreate(body),
+      authenticatedSession(request).user,
+    );
   }
 
   @Patch(':id/lines/:lineId')
   @Header('Cache-Control', 'no-store')
   updateLine(
+    @Req() request: AuthRequest,
     @Param('id') id: string,
     @Param('lineId') lineId: string,
     @Body() body: unknown,
@@ -103,6 +115,7 @@ export class CheckoutController {
       checkoutId(id),
       checkoutId(lineId),
       readLineUpdate(body),
+      authenticatedSession(request).user,
     );
   }
 
@@ -110,6 +123,7 @@ export class CheckoutController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   removeLine(
+    @Req() request: AuthRequest,
     @Param('id') id: string,
     @Param('lineId') lineId: string,
     @Body() body: unknown,
@@ -118,6 +132,7 @@ export class CheckoutController {
       checkoutId(id),
       checkoutId(lineId),
       readDraftRevision(body),
+      authenticatedSession(request).user,
     );
   }
 
@@ -133,7 +148,7 @@ export class CheckoutController {
     return this.posting.post(
       checkoutId(id),
       readSalePost(body),
-      authenticatedSession(request).user.id,
+      authenticatedSession(request).user,
     );
   }
 }

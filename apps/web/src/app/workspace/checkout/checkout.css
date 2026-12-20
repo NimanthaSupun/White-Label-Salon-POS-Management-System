@@ -91,3 +91,38 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.checkout-discount summary {
+  cursor: pointer;
+  color: var(--workspace-accent);
+  font-weight: 700;
+  padding-block: 10px;
+  min-height: 44px;
+}
+.discount-fields,
+.checkout-savings {
+  display: grid;
+  gap: 12px;
+  padding-block: 12px;
+  border-block-start: 1px solid var(--workspace-rule);
+  font-variant-numeric: tabular-nums;
+}
+.discount-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+}
+.discount-fields :is(input, select, label) {
+  min-width: 0;
+}
+.discount-fields button {
+  justify-self: start;
+}
+.checkout-savings > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.checkout-savings > div:last-child {
+  font-weight: 700;
+  color: var(--workspace-accent);
+}

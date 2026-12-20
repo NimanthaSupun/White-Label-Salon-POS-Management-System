@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   Injectable,
   NotFoundException,
@@ -9,11 +10,23 @@ import {
 import { PrismaService } from '../../database/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
 import type { readSalePost } from './checkout.dto';
-import { saleNumber, subtotal } from './sale-amounts';
+import { hasCapability } from '../../auth/access';
+import type { AuthUser } from '../../auth/auth.service';
+import {
+  saleNumber,
+  calculateSaleAmounts,
+  billInput,
+  itemInput,
+  PricingError,
+} from './sale-amounts';
 
 const select = {
   id: true,
   status: true,
+  billDiscountKind: true,
+  billDiscountValue: true,
+  billDiscountAmount: true,
+  itemDiscountTotal: true,
   updatedAt: true,
   customerId: true,
   appointmentId: true,
@@ -29,6 +42,10 @@ const select = {
       appointmentServiceId: true,
       staffId: true,
       quantity: true,
+      itemDiscountKind: true,
+      itemDiscountValue: true,
+      itemDiscountAmount: true,
+      allocatedBillDiscount: true,
       unitPrice: true,
       unitSnapshot: true,
       nameSnapshot: true,
@@ -71,7 +88,7 @@ function checkPayments(total: Prisma.Decimal, payments: Post['payments']) {
 export class SalePostingService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async post(id: string, input: Post, actor: string) {
+  async post(id: string, input: Post, actor: AuthUser) {
     const digest = createHash('sha256')
       .update(
         JSON.stringify({ revision: input.revision, payments: input.payments }),
@@ -83,6 +100,14 @@ export class SalePostingService {
           await tx.$queryRaw`SELECT id FROM sales WHERE id = ${id}::uuid FOR UPDATE`;
           const draft = await tx.sale.findUnique({ where: { id }, select });
           if (!draft) throw new NotFoundException('Checkout draft not found');
+          const discounted =
+            draft.billDiscountKind !== null ||
+            draft.lines.some((line) => line.itemDiscountKind !== null);
+          if (
+            !hasCapability(actor.role, 'checkout:post') ||
+            (discounted && !hasCapability(actor.role, 'checkout:discount'))
+          )
+            throw new ForbiddenException('You cannot post this sale');
           if (draft.status === 'POSTED') {
             if (
               draft.postRequestId === input.requestId &&
@@ -96,15 +121,35 @@ export class SalePostingService {
               'checkout_stale',
               'The draft changed. Review it before posting',
             );
-          if (
-            !draft.lines.length ||
-            draft.lines.some((line) => line.unitPrice === null)
-          )
+          const priced = calculateSaleAmounts(
+            draft.lines.map((line) => ({
+              ...line,
+              itemDiscount: itemInput(line),
+            })),
+            billInput(draft),
+          );
+          const total = priced.payable;
+          if (total === null || !draft.lines.length)
             throw conflict(
               'checkout_incomplete',
               'Add items and price every service before posting',
             );
-          const total = subtotal(draft.lines);
+          // Never charge a recalculated discount that differs from the reviewed draft.
+          if (
+            !draft.itemDiscountTotal.eq(priced.itemDiscountTotal) ||
+            !draft.billDiscountAmount.eq(priced.billDiscountAmount) ||
+            priced.lines.some((amounts, index) => {
+              const line = draft.lines[index];
+              return (
+                !line.itemDiscountAmount.eq(amounts.itemDiscountAmount) ||
+                !line.allocatedBillDiscount.eq(amounts.allocatedBillDiscount)
+              );
+            })
+          )
+            throw conflict(
+              'checkout_stale',
+              'Review and reapply the discounts before posting',
+            );
           checkPayments(total, input.payments);
           await this.verifyServices(tx, draft);
           const customer = await this.snapshotCustomer(tx, draft);
@@ -137,7 +182,7 @@ export class SalePostingService {
               customerNameSnapshot: customer,
               postedAt,
               updatedAt: postedAt,
-              postedByUserId: actor,
+              postedByUserId: actor.id,
               postRequestId: input.requestId,
               postRequestHash: digest,
             },
@@ -161,7 +206,7 @@ export class SalePostingService {
                         quantityDelta: line.quantity.negated(),
                         saleLineId: line.id,
                         occurredAt: postedAt,
-                        actorUserId: actor,
+                        actorUserId: actor.id,
                       },
                     ]
                   : [],
@@ -170,12 +215,16 @@ export class SalePostingService {
           const receiptNumber = saleNumber(sequence.value);
           await tx.auditEvent.create({
             data: {
-              actorUserId: actor,
+              actorUserId: actor.id,
               action: 'sale.posted',
               targetType: 'Sale',
               targetId: id,
               changes: {
                 receiptNumber,
+                grossSubtotal: priced.grossSubtotal.toFixed(2),
+                itemDiscountTotal: priced.itemDiscountTotal.toFixed(2),
+                billDiscountAmount: priced.billDiscountAmount.toFixed(2),
+                totalDiscount: priced.totalDiscount.toFixed(2),
                 total: total.toFixed(2),
                 methods: input.payments.map(({ method }) => method),
               },
@@ -189,6 +238,11 @@ export class SalePostingService {
         },
       );
     } catch (error) {
+      if (error instanceof PricingError)
+        throw conflict(
+          error.code,
+          'Review the sale prices and discounts before posting',
+        );
       if (error instanceof HttpException) throw error;
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&

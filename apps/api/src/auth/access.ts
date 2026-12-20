@@ -19,6 +19,7 @@ export type Capability =
   | 'inventory:receive'
   | 'checkout:draft'
   | 'checkout:post'
+  | 'checkout:discount'
   | 'appointments:availability'
   | 'appointments:create'
   | 'appointments:read'
@@ -43,6 +44,7 @@ const capabilities: Readonly<Record<SalonRole, readonly Capability[]>> = {
     'inventory:receive',
     'checkout:draft',
     'checkout:post',
+    'checkout:discount',
     'appointments:availability',
     'appointments:create',
     'appointments:read',

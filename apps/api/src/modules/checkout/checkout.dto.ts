@@ -170,3 +170,34 @@ export function readSalePost(input: unknown) {
     payments,
   };
 }
+
+export function readDiscount(input: unknown, remove = false) {
+  const fields = body(
+    input,
+    remove ? ['revision', 'reason'] : ['revision', 'reason', 'kind', 'value'],
+  );
+  const reason = typeof fields.reason === 'string' ? fields.reason.trim() : '';
+  if (
+    [...reason].length < 3 ||
+    [...reason].length > 250 ||
+    /[\p{Cc}\p{Cs}]/u.test(String(fields.reason))
+  )
+    throw new BadRequestException({
+      code: 'discount_reason',
+      message: 'Enter a reason of 3 to 250 characters',
+    });
+  const common = { revision: revision(fields.revision), reason };
+  if (remove) return { ...common, discount: null };
+  const { kind, value } = fields;
+  if (
+    (kind !== 'FIXED_AMOUNT' && kind !== 'PERCENTAGE') ||
+    typeof value !== 'string' ||
+    !/^\d{1,12}(?:\.\d{1,2})?$/.test(value) ||
+    !/[1-9]/.test(value)
+  )
+    throw new BadRequestException({
+      code: 'discount_value',
+      message: 'Enter a positive discount with up to two decimal places',
+    });
+  return { ...common, discount: { kind, value } as const };
+}
