@@ -1,3 +1,6 @@
+import { ReversalController } from './reversal.controller';
+import { ReversalService } from './reversal.service';
+import { TaxController } from './tax.controller';
 import { discountEntryEnabled } from './discount-entry';
 import { CheckoutDiscountController } from './checkout-discount.controller';
 import { Module } from '@nestjs/common';
@@ -9,9 +12,11 @@ import { SalePostingService } from './sale-posting.service';
 @Module({
   imports: [PrismaModule],
   controllers: [
+    TaxController,
+    ReversalController,
     CheckoutController,
     ...(discountEntryEnabled ? [CheckoutDiscountController] : []),
   ],
-  providers: [CheckoutService, SalePostingService],
+  providers: [ReversalService, CheckoutService, SalePostingService],
 })
 export class CheckoutModule {}

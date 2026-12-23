@@ -182,6 +182,7 @@ export function WorkspaceUnavailable({
     | "/workspace"
     | "/workspace/settings"
     | "/workspace/settings/hours"
+    | "/workspace/settings/tax"
     | "/workspace/appointments"
     | `/workspace/appointments/${string}`
     | "/workspace/staff"

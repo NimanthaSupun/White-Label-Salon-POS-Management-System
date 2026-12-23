@@ -7,10 +7,12 @@ function Identity({
   name = "Salon POS",
   primary,
   secondary,
+  logo,
 }: {
   name?: string;
   primary?: string;
   secondary?: string;
+  logo?: string | null;
 }) {
   return (
     <>
@@ -22,7 +24,14 @@ function Identity({
           boxShadow: secondary ? `inset 0 0 0 2px ${secondary}` : undefined,
         }}
       >
-        <Image src="/images/brand/mark.png" width={24} height={24} alt="" />
+        <Image
+          src={logo ?? "/images/brand/mark.png"}
+          unoptimized
+          style={{ objectFit: "contain" }}
+          width={24}
+          height={24}
+          alt=""
+        />
       </span>
       <span className="logo-name">{name}</span>
     </>
@@ -34,6 +43,7 @@ async function ConfiguredIdentity() {
   return branding.status === "ready" ? (
     <Identity
       name={branding.name}
+      logo={branding.logo}
       primary={branding.primary}
       secondary={branding.secondary}
     />

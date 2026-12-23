@@ -1,3 +1,5 @@
+import { abandonDraft } from "@/features/checkout/reversal-actions";
+import { TaxBreakdown } from "@/features/checkout/tax-breakdown";
 import {
   DiscountControls,
   Savings,
@@ -60,12 +62,29 @@ export default async function CheckoutCart({
   );
   if (result.status === "missing") notFound();
   const draft = result.status === "ready" ? result.data : null;
+  const historyLink =
+    draft && access.session.capabilities.includes("checkout:price-history") ? (
+      <Link
+        className="catalog-link print:hidden"
+        href={`${path}/price-history`}
+      >
+        Variable price history
+      </Link>
+    ) : null;
   if (draft?.status === "POSTED") {
     return (
       <WorkspaceShell section="checkout" {...access.session}>
         {query.error === "checkout_posted" && (
           <p role="alert" className="workspace-notice workspace-error">
             {checkoutError(query.error)}
+          </p>
+        )}
+        {historyLink}
+        {access.session.capabilities.includes("checkout:reverse") && (
+          <p>
+            <Link className="catalog-link" href={`${path}/reversals`}>
+              Voids, refunds and correction history
+            </Link>
           </p>
         )}
         <PostedReceipt sale={draft} />
@@ -122,6 +141,51 @@ export default async function CheckoutCart({
       <div className="workspace-heading catalog-heading">
         <div>
           <h1>Checkout draft</h1>
+          {draft &&
+            access.session.capabilities.includes("checkout:reverse") && (
+              <details className="checkout-line">
+                <summary>Abandon draft</summary>
+                <form
+                  className="workspace-editor"
+                  action={abandonDraft.bind(
+                    null,
+                    id,
+                    draft.revision,
+                    randomUUID(),
+                  )}
+                >
+                  <p>
+                    This closes the draft permanently. No payment or stock
+                    change will be recorded.
+                    {draft.appointmentId
+                      ? " The appointment can start a fresh checkout."
+                      : ""}
+                  </p>
+                  <label className="workspace-field">
+                    Reason
+                    <input
+                      name="reason"
+                      required
+                      minLength={3}
+                      maxLength={250}
+                    />
+                  </label>
+                  <label>
+                    <input type="checkbox" name="confirm" required /> Close this
+                    draft permanently
+                  </label>
+                  <button className="workspace-primary">
+                    Confirm abandonment
+                  </button>
+                </form>
+              </details>
+            )}
+          {query.abandon === "failed" && (
+            <p role="alert">
+              Could not close this draft. Review its status before retrying.
+            </p>
+          )}
+          {historyLink}
           {draft?.appointmentId && (
             <Link
               className="catalog-link"
@@ -207,6 +271,12 @@ export default async function CheckoutCart({
                         </div>
                       </div>
                     )}
+                    {draft.tax.mode !== "NONE" && (
+                      <p>
+                        {line.taxClass?.replaceAll("_", " ") ??
+                          "Classification required"}
+                      </p>
+                    )}
                     {canDiscount && line.lineTotal !== "0.00" && (
                       <DiscountControls draft={draft} line={line} />
                     )}
@@ -256,6 +326,13 @@ export default async function CheckoutCart({
             )}
             {canDiscount && <DiscountControls draft={draft} />}
             <Savings draft={draft} />
+            {draft.taxIssue ? (
+              <p className="workspace-notice workspace-error" role="alert">
+                {checkoutError(draft.taxIssue)}
+              </p>
+            ) : (
+              <TaxBreakdown sale={draft} />
+            )}
             {!editable && (
               <p role="status" className="workspace-notice">
                 Only the owner can change items or take payment on a discounted

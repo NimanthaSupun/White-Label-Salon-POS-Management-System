@@ -1,3 +1,4 @@
+import { TaxBreakdown } from "@/features/checkout/tax-breakdown";
 import { Savings } from "@/features/checkout/discount-controls";
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
@@ -67,6 +68,7 @@ export default async function CheckoutPayment({
         </p>
       </WorkspaceShell>
     );
+  if (draft.taxIssue) redirect(cart);
   if (!draft.lines.length || draft.unpriced || draft.payable == null)
     redirect(`${cart}?error=checkout_incomplete`);
   const error = checkoutError(query.error);
@@ -95,6 +97,7 @@ export default async function CheckoutPayment({
         aria-labelledby="payment-total"
       >
         <Savings draft={draft} />
+        <TaxBreakdown sale={draft} />
         <div className="checkout-summary">
           <h2 id="payment-total">Amount due</h2>
           <strong>{formatCatalogPrice(draft.currency, draft.payable)}</strong>
@@ -107,6 +110,7 @@ export default async function CheckoutPayment({
             null,
             id,
             draft.revision,
+            draft.taxPolicyId,
             saved?.requestId ?? randomUUID(),
           )}
         >

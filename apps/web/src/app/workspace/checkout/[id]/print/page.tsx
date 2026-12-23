@@ -1,3 +1,9 @@
+import { TaxBreakdown } from "@/features/checkout/tax-breakdown";
+import { brandImage } from "@/lib/brand-image";
+import {
+  ReceiptLineDiscounts,
+  ReceiptDiscounts,
+} from "@/features/checkout/receipt-discounts";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -30,18 +36,9 @@ const salonTime = new Intl.DateTimeFormat("en-LK", {
   timeZone: "Asia/Colombo",
 });
 
-function receiptLogo(path: string | null | undefined) {
-  if (
-    !path ||
-    !/^\/images\/(?:[\w-]+\/)*[\w.-]+\.(?:png|jpe?g|webp|svg)$/i.test(path)
-  )
-    return null;
-  return path;
-}
-
 function ReceiptPaper({ receipt }: { receipt: PrintableReceipt }) {
   const { salon, lines, payments, receiptNumber, postedAt, total } = receipt;
-  const logo = receiptLogo(salon?.logoUrl);
+  const logo = brandImage(salon?.logoUrl, "logo");
   const format = (amount: string) =>
     formatCatalogPrice(receipt.currency, amount);
   return (
@@ -83,14 +80,25 @@ function ReceiptPaper({ receipt }: { receipt: PrintableReceipt }) {
                   {line.lineTotal !== null && format(line.lineTotal)}
                 </strong>
               </div>
+              {(receipt.hasDiscount || line.taxClass) && (
+                <ReceiptLineDiscounts
+                  line={line}
+                  currency={receipt.currency}
+                  thermal
+                />
+              )}
             </li>
           ))}
         </ul>
       </section>
 
-      <div className="thermal-section thermal-row thermal-total">
-        <strong>Total</strong>
-        <strong>{format(total)}</strong>
+      <div className="thermal-section thermal-summary">
+        <ReceiptDiscounts sale={receipt} thermal />
+        <TaxBreakdown sale={receipt} thermal />
+        <div className="thermal-row thermal-total">
+          <strong>{receipt.hasDiscount ? "Total payable" : "Total"}</strong>
+          <strong>{format(total)}</strong>
+        </div>
       </div>
 
       <section className="thermal-section" aria-labelledby="thermal-payments">

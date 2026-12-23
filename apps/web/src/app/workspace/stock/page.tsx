@@ -129,6 +129,7 @@ export default async function Stock({
                       </div>
                       <div>
                         <strong>
+                          {movement.kind === "RETURN" && "Returned · "}
                           {movement.quantity.startsWith("-") ? "" : "+"}
                           {movement.quantity} {movement.unit}
                         </strong>

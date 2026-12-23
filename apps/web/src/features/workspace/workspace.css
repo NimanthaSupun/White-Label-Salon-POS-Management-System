@@ -235,6 +235,7 @@
   font-size: 14px;
 }
 
+.workspace-branding-form textarea,
 .workspace-field input:not([type="color"]) {
   width: 100%;
   min-height: 47px;
@@ -372,4 +373,62 @@
   .workspace-account-text {
     text-align: start;
   }
+}
+
+.workspace-branding-form textarea {
+  resize: vertical;
+  font: inherit;
+}
+
+.workspace-receipt-preview {
+  padding-top: 16px;
+  border-top: 1px dashed var(--workspace-rule);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.workspace-receipt-preview h2 {
+  margin-bottom: 12px;
+}
+
+.branding-images {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding-block: 12px;
+  border-block: 1px solid var(--workspace-rule);
+}
+
+.branding-images legend {
+  font-weight: 700;
+}
+
+.branding-images p {
+  font-size: 14px;
+}
+
+.branding-images input[type="file"] {
+  min-width: 0;
+}
+
+.branding-images input::file-selector-button {
+  margin-right: 8px;
+  color: var(--workspace-accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.branding-tab,
+.branding-remove {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.branding-images .branding-remove input[type="checkbox"] {
+  width: 18px;
+  min-height: 18px;
+  padding: 0;
+  accent-color: var(--workspace-accent);
 }

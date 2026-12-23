@@ -152,11 +152,21 @@
 
 .thermal-row > :last-child {
   margin-inline-start: auto;
-  white-space: nowrap;
+  max-width: 100%;
+  text-align: right;
 }
 
 .thermal-item-detail {
   font-size: 8pt;
+}
+
+.thermal-discounts {
+  margin-bottom: 1.5mm;
+}
+
+.thermal-discounts > div:last-child {
+  margin-top: 1mm;
+  font-style: italic;
 }
 
 .thermal-total {
@@ -231,7 +241,7 @@
   .thermal-identity,
   .thermal-reference,
   .thermal-items > li,
-  .thermal-total {
+  .thermal-summary {
     break-inside: avoid;
   }
 

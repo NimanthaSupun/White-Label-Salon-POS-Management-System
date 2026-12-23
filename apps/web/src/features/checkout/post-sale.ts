@@ -25,6 +25,7 @@ function field(form: FormData, name: string) {
 export async function postSale(
   id: string,
   revision: string,
+  taxPolicyId: string | null,
   requestId: string,
   form: FormData,
 ) {
@@ -69,7 +70,7 @@ export async function postSale(
     ? await sessionApiRequest(`sales/${id}/post`, access.request, {
         method: "POST",
         csrfToken: access.session.csrfToken,
-        body: JSON.stringify({ requestId, revision, payments }),
+        body: JSON.stringify({ requestId, revision, payments, taxPolicyId }),
       })
     : null;
   if (response?.status === 401) redirect("/login?reason=expired");

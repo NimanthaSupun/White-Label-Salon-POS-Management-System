@@ -16,6 +16,7 @@ import {
   parseCustomerCreate,
   parseCustomerId,
   parseCustomerQuery,
+  parseHistoryQuery,
   parseCustomerUpdate,
 } from './customer.dto';
 import { CustomersService } from './customers.service';
@@ -37,6 +38,15 @@ export class CustomersController {
     return this.customers.create(
       parseCustomerCreate(body),
       authenticatedSession(request).user.id,
+    );
+  }
+
+  @Get(':id/history')
+  @Header('Cache-Control', 'no-store')
+  history(@Param('id') id: string, @Query() query: Record<string, unknown>) {
+    return this.customers.history(
+      parseCustomerId(id),
+      parseHistoryQuery(query),
     );
   }
 

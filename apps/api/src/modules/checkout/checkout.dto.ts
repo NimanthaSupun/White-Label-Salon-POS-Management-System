@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-function body(input: unknown, keys: string[]) {
+export function body(input: unknown, keys: string[]) {
   if (
     !input ||
     typeof input !== 'object' ||
@@ -115,7 +115,7 @@ function money(value: unknown) {
   return `${whole.replace(/^0+(?=\d)/, '')}.${fraction.padEnd(2, '0')}`;
 }
 
-function payment(input: unknown): {
+export function payment(input: unknown): {
   method: 'CASH' | 'CARD' | 'BANK_TRANSFER';
   amount: string;
   cashTendered: string | null;
@@ -156,7 +156,12 @@ function payment(input: unknown): {
 }
 
 export function readSalePost(input: unknown) {
-  const data = body(input, ['requestId', 'revision', 'payments']);
+  const data = body(input, [
+    'requestId',
+    'revision',
+    'payments',
+    'taxPolicyId',
+  ]);
   if (!Array.isArray(data.payments) || data.payments.length > 3)
     throw new BadRequestException('Enter up to three payment methods');
   const payments = data.payments
@@ -168,6 +173,9 @@ export function readSalePost(input: unknown) {
     requestId: checkoutId(data.requestId),
     revision: revision(data.revision),
     payments,
+    ...(data.taxPolicyId == null
+      ? {}
+      : { taxPolicyId: checkoutId(data.taxPolicyId) }),
   };
 }
 
@@ -200,4 +208,8 @@ export function readDiscount(input: unknown, remove = false) {
       message: 'Enter a positive discount with up to two decimal places',
     });
   return { ...common, discount: { kind, value } as const };
+}
+
+export function readPricePage(input: unknown) {
+  return readDraftList(body(input, ['page'])).page;
 }

@@ -20,6 +20,7 @@ import {
   readDraftRevision,
   readLineCreate,
   readLineUpdate,
+  readPricePage,
   readSalePost,
 } from './checkout.dto';
 import { CheckoutService } from './checkout.service';
@@ -53,6 +54,13 @@ export class CheckoutController {
       checkoutId(id),
       authenticatedSession(request).user,
     );
+  }
+
+  @Get(':id/price-history')
+  @RequireCapability('checkout:price-history')
+  @Header('Cache-Control', 'no-store')
+  priceHistory(@Param('id') id: string, @Query() query: unknown) {
+    return this.checkout.priceHistory(checkoutId(id), readPricePage(query));
   }
 
   @Get(':id/receipt')

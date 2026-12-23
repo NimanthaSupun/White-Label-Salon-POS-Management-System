@@ -1,3 +1,4 @@
+import { CustomerHistory } from "@/features/customers/customer-history";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -121,6 +122,9 @@ export default async function CustomerDetails({
             </Link>
           )}
         </div>
+      )}
+      {profile && (
+        <CustomerHistory id={id} query={query} request={access.request} />
       )}
     </WorkspaceShell>
   );

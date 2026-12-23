@@ -37,7 +37,23 @@ export type CheckoutSummary = {
   postedAt: string | null;
 };
 
-export type PrintableReceipt = {
+export type ReceiptAmounts = Pick<
+  CheckoutDraft,
+  | "currency"
+  | "subtotal"
+  | "hasDiscount"
+  | "itemDiscountTotal"
+  | "billDiscountAmount"
+  | "totalDiscount"
+>;
+type TaxSummary = {
+  mode: string;
+  rate: string;
+  amount: string;
+  excluding: string | null;
+};
+export type PrintableReceipt = ReceiptAmounts & {
+  tax?: TaxSummary;
   salon: {
     businessName: string;
     logoUrl: string | null;
@@ -47,11 +63,20 @@ export type PrintableReceipt = {
   } | null;
   receiptNumber: string;
   postedAt: string;
-  currency: string;
   total: string;
   lines: Pick<
     CheckoutLine,
-    "id" | "name" | "unit" | "quantity" | "unitPrice" | "lineTotal"
+    | "id"
+    | "name"
+    | "unit"
+    | "quantity"
+    | "unitPrice"
+    | "lineTotal"
+    | "itemDiscountAmount"
+    | "allocatedBillDiscount"
+    | "netAmount"
+    | "taxAmount"
+    | "taxClass"
   >[];
   payments: Omit<CheckoutDraft["payments"][number], "reference">[];
 };
@@ -61,6 +86,8 @@ export type Discount = {
   reason?: string;
 };
 export type CheckoutLine = {
+  taxAmount?: string;
+  taxClass?: string | null;
   itemDiscount: Discount | null;
   itemDiscountAmount: string;
   allocatedBillDiscount: string;
@@ -78,6 +105,9 @@ export type CheckoutLine = {
   lineTotal: string | null;
 };
 export type CheckoutDraft = CheckoutSummary & {
+  taxPolicyId: string | null;
+  taxIssue: string | null;
+  tax: TaxSummary;
   discountEntryEnabled: boolean;
   hasDiscount: boolean;
   billDiscount: Discount | null;
@@ -125,6 +155,10 @@ export function cartPath(id: string, kind: ItemKind = "service", q = "") {
 }
 
 const errors: Readonly<Record<string, string>> = {
+  tax_disabled:
+    "Tax calculation is disabled in this environment. Contact the owner.",
+  tax_classification:
+    "Ask the owner to classify every item in Tax policies before payment.",
   discount_reason:
     "Enter a reason of 3–250 characters without control characters.",
   discount_value:

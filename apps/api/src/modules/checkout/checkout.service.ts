@@ -1,3 +1,4 @@
+import { calculateTax, currentPolicy } from './tax';
 import { discountEntryEnabled } from './discount-entry';
 import { createHash } from 'node:crypto';
 import {
@@ -21,7 +22,6 @@ import type {
 } from './checkout.dto';
 
 import {
-  lineAmount,
   calculateSaleAmounts,
   PricingError,
   maxLines,
@@ -49,6 +49,10 @@ const headerSelect = {
 } satisfies Prisma.SaleSelect;
 const select = {
   ...headerSelect,
+  taxPolicy: true,
+  taxAmount: true,
+  taxAdded: true,
+  grossSubtotal: true,
   billDiscountKind: true,
   billDiscountValue: true,
   billDiscountReason: true,
@@ -76,7 +80,10 @@ const select = {
       itemDiscountReason: true,
       itemDiscountAmount: true,
       allocatedBillDiscount: true,
+      taxClass: true,
+      taxAmount: true,
       netAmount: true,
+      grossAmount: true,
       variablePrice: true,
       nameSnapshot: true,
       unitSnapshot: true,
@@ -117,6 +124,7 @@ function summary({
   };
 }
 
+const priceAction = 'sale.variable_price';
 type CartLine = Draft['lines'][number];
 function canDiscount(actor: AuthUser) {
   return hasCapability(actor.role, 'checkout:discount');
@@ -125,16 +133,35 @@ function checkFinancialEdit(draft: Draft, actor: AuthUser) {
   if (draft.totalDiscount.gt(0) && !canDiscount(actor))
     throw new ForbiddenException('Only the owner can edit discounted items');
 }
-function toDraft(draft: Draft, showReasons = false) {
+async function toDraft(
+  tx: Prisma.TransactionClient,
+  draft: Draft,
+  showReasons = false,
+) {
+  const posted = draft.status === 'POSTED';
+  const policy = posted ? draft.taxPolicy : await currentPolicy(tx);
+  const preview = posted ? null : calculateTax(policy, draft.lines);
+  const taxAmount = preview?.taxAmount ?? draft.taxAmount;
+  const taxAdded = preview?.taxAdded ?? draft.taxAdded;
   const { lines, payments, ...header } = draft;
-  const gross = subtotal(lines);
+  const gross = header.grossSubtotal ?? subtotal(lines);
   const unpriced = lines.filter((line) => line.unitPrice === null).length;
   const payable =
     header.total ??
-    (unpriced || !lines.length ? null : gross.minus(header.totalDiscount));
+    (unpriced || !lines.length || preview?.issue
+      ? null
+      : gross.minus(header.totalDiscount).plus(taxAdded));
 
   return {
     ...summary(header),
+    taxPolicyId: policy?.id ?? null,
+    taxIssue: preview?.issue ?? null,
+    tax: {
+      mode: policy?.mode ?? 'NONE',
+      rate: policy?.rate.toString() ?? '0',
+      amount: taxAmount.toFixed(2),
+      excluding: payable?.minus(taxAmount).toFixed(2) ?? null,
+    },
     subtotal: gross.toFixed(2),
     discountEntryEnabled,
     hasDiscount: header.totalDiscount.gt(0),
@@ -158,7 +185,9 @@ function toDraft(draft: Draft, showReasons = false) {
       reference,
     })),
     unpriced,
-    lines: lines.map((line) => ({
+    lines: lines.map((line, index) => ({
+      taxClass: (preview?.snapshots[index] ?? line).taxClass,
+      taxAmount: (preview?.snapshots[index] ?? line).taxAmount.toFixed(2),
       id: line.id,
       kind: line.serviceId ? 'service' : 'product',
       name: line.nameSnapshot,
@@ -183,7 +212,7 @@ function toDraft(draft: Draft, showReasons = false) {
       itemDiscountAmount: line.itemDiscountAmount.toFixed(2),
       allocatedBillDiscount: line.allocatedBillDiscount.toFixed(2),
       netAmount: line.netAmount?.toFixed(2) ?? null,
-      lineTotal: lineAmount(line)?.toFixed(2) ?? null,
+      lineTotal: line.grossAmount?.toFixed(2) ?? null,
     })),
   };
 }
@@ -204,7 +233,7 @@ export class CheckoutService {
   async list(page: number, status: 'DRAFT' | 'POSTED' = 'DRAFT') {
     const rows = await this.prisma.client.sale
       .findMany({
-        where: { status },
+        where: { status, abandonment: null },
         select: headerSelect,
         orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * pageSize,
@@ -236,12 +265,12 @@ export class CheckoutService {
 
   async get(id: string, actor?: AuthUser) {
     const draft = await this.prisma.client.sale
-      .findUnique({ where: { id }, select })
+      .findUnique({ where: { id, abandonment: null }, select })
       .catch(() => {
         throw new ServiceUnavailableException('Checkout draft is unavailable');
       });
     if (!draft) throw new NotFoundException('Checkout draft not found');
-    return toDraft(draft, actor && canDiscount(actor));
+    return toDraft(this.prisma.client, draft, actor && canDiscount(actor));
   }
 
   async receipt(id: string) {
@@ -273,14 +302,36 @@ export class CheckoutService {
       postedAt,
       currency,
       total,
+      ...(sale.tax.mode === 'NONE' ? {} : { tax: sale.tax }),
+      subtotal: sale.subtotal,
+      hasDiscount: sale.hasDiscount,
+      itemDiscountTotal: sale.itemDiscountTotal,
+      billDiscountAmount: sale.billDiscountAmount,
+      totalDiscount: sale.totalDiscount,
       lines: sale.lines.map(
-        ({ id, name, unit, quantity, unitPrice, lineTotal }) => ({
+        ({
           id,
           name,
           unit,
           quantity,
           unitPrice,
           lineTotal,
+          itemDiscountAmount,
+          allocatedBillDiscount,
+          taxClass,
+          taxAmount,
+          netAmount,
+        }) => ({
+          id,
+          name,
+          unit,
+          quantity,
+          unitPrice,
+          lineTotal,
+          itemDiscountAmount,
+          allocatedBillDiscount,
+          ...(sale.tax.mode === 'NONE' ? {} : { taxClass, taxAmount }),
+          netAmount,
         }),
       ),
       payments: sale.payments.map(
@@ -302,7 +353,7 @@ export class CheckoutService {
           select,
         });
         await this.audit(tx, 'sale.draft_created', id, actor);
-        return toDraft(draft);
+        return toDraft(tx, draft);
       });
     } catch (error) {
       if (
@@ -311,12 +362,12 @@ export class CheckoutService {
       ) {
         const existing = await this.prisma.client.sale
           .findUnique({
-            where: { id },
+            where: { id, abandonment: null },
             select: { ...select, cashierUserId: true },
           })
           .catch(() => null);
         if (existing?.cashierUserId === actor && !existing.appointmentId)
-          return toDraft(existing);
+          return toDraft(this.prisma.client, existing);
         if (existing)
           throw conflict('checkout_request', 'Start a new checkout request');
       }
@@ -335,7 +386,7 @@ export class CheckoutService {
             where: { appointmentId: id },
             select,
           });
-          if (existing) return toDraft(existing);
+          if (existing) return toDraft(tx, existing);
           const appointment = await tx.appointment.findUnique({
             where: { id },
             select: {
@@ -395,7 +446,7 @@ export class CheckoutService {
             actor,
             id,
           );
-          return toDraft(draft);
+          return toDraft(tx, draft);
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
       );
@@ -423,6 +474,7 @@ export class CheckoutService {
           throw conflict('checkout_customer', 'Select an active customer');
       }
       return toDraft(
+        tx,
         await tx.sale.update({
           where: { id },
           data: {
@@ -447,7 +499,7 @@ export class CheckoutService {
       checkFinancialEdit(draft, actor);
       const saved = draft.lines.find((line) => line.id === requestId);
       if (saved) {
-        if (saved.requestHash === requestHash) return toDraft(draft);
+        if (saved.requestHash === requestHash) return toDraft(tx, draft);
         throw conflict(
           'checkout_request',
           'This request already added a different line',
@@ -478,6 +530,7 @@ export class CheckoutService {
           ...values,
         },
       });
+      await this.auditPrice(tx, id, actor, added, null, added.unitPrice);
       if (draft.totalDiscount.gt(0))
         return this.reprice(tx, draft, actor, [...draft.lines, added]);
       return this.touch(tx, draft);
@@ -507,6 +560,14 @@ export class CheckoutService {
       checkSubtotal(
         draft.lines.map((entry) => (entry.id === lineId ? values : entry)),
       );
+      await this.auditPrice(
+        tx,
+        id,
+        actor,
+        line,
+        line.unitPrice,
+        values.unitPrice,
+      );
       if (draft.totalDiscount.gt(0))
         return this.reprice(
           tx,
@@ -532,6 +593,7 @@ export class CheckoutService {
           'The completed appointment service stays attached',
         );
       await tx.saleLine.delete({ where: { id: lineId } });
+      await this.auditPrice(tx, id, actor, line, line.unitPrice, null, true);
       if (draft.totalDiscount.gt(0))
         return this.reprice(
           tx,
@@ -564,7 +626,7 @@ export class CheckoutService {
           ? line.itemDiscountReason
           : draft.billDiscountReason;
         const { discount } = input;
-        if (!discount && !previous) return toDraft(draft, true);
+        if (!discount && !previous) return toDraft(tx, draft, true);
         if (
           discount &&
           previous &&
@@ -572,7 +634,7 @@ export class CheckoutService {
           reason === input.reason &&
           new Prisma.Decimal(previous.value).eq(discount.value)
         )
-          return toDraft(draft, true);
+          return toDraft(tx, draft, true);
         return this.reprice(tx, draft, actor, draft.lines, { lineId, input });
       },
       'discount',
@@ -693,7 +755,7 @@ export class CheckoutService {
         },
       },
     });
-    return toDraft(saved, true);
+    return toDraft(tx, saved, true);
   }
 
   private async edit(
@@ -701,7 +763,7 @@ export class CheckoutService {
     change: (
       tx: Prisma.TransactionClient,
       draft: Draft,
-    ) => Promise<ReturnType<typeof toDraft>>,
+    ) => ReturnType<typeof toDraft>,
     operation: 'cart' | 'discount' = 'cart',
   ) {
     try {
@@ -709,7 +771,7 @@ export class CheckoutService {
         async (tx) => {
           await tx.$queryRaw`SELECT id FROM sales WHERE id = ${id}::uuid FOR UPDATE`;
           const draft = await tx.sale.findUnique({
-            where: { id },
+            where: { id, abandonment: null },
             select,
           });
           if (!draft) throw new NotFoundException('Checkout draft not found');
@@ -763,6 +825,7 @@ export class CheckoutService {
 
   private async touch(tx: Prisma.TransactionClient, draft: Draft) {
     return toDraft(
+      tx,
       await tx.sale.update({
         where: { id: draft.id },
         data: { updatedAt: this.nextRevision(draft) },
@@ -874,6 +937,96 @@ export class CheckoutService {
         };
     }
     throw conflict('checkout_item', 'Select an active catalog item');
+  }
+
+  private async auditPrice(
+    tx: Prisma.TransactionClient,
+    targetId: string,
+    actor: AuthUser,
+    line: CartLine,
+    before: CartLine['unitPrice'],
+    after: CartLine['unitPrice'],
+    removed = false,
+  ) {
+    if (!line.variablePrice) return;
+    const previousPrice = before?.toFixed(2) ?? null;
+    const newPrice = after?.toFixed(2) ?? null;
+    if (previousPrice === newPrice) return;
+    const kind = removed
+      ? 'removed'
+      : newPrice === null
+        ? 'cleared'
+        : previousPrice === null
+          ? 'set'
+          : 'changed';
+    await tx.auditEvent.create({
+      data: {
+        action: priceAction,
+        actorUserId: actor.id,
+        targetType: 'Sale',
+        targetId,
+        changes: {
+          kind,
+          lineId: line.id,
+          serviceId: line.serviceId,
+          serviceName: line.nameSnapshot,
+          appointmentServiceId: line.appointmentServiceId,
+          previousPrice,
+          newPrice,
+        },
+      },
+    });
+  }
+
+  async priceHistory(id: string, page: number) {
+    const db = this.prisma.client;
+    const sale = await db.sale.findUnique({
+      where: { id },
+      select: { receiptNumber: true, currency: true },
+    });
+    if (!sale) throw new NotFoundException('Sale not found');
+    const limit = 20;
+    const rows = await db.auditEvent.findMany({
+      where: { targetType: 'Sale', targetId: id, action: priceAction },
+      select: {
+        id: true,
+        occurredAt: true,
+        actor: { select: { email: true } },
+        changes: true,
+      },
+      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * limit,
+      take: limit + 1,
+    });
+    return {
+      currency: sale.currency,
+      receiptNumber: saleNumber(sale.receiptNumber),
+      page,
+      hasNext: rows.length > limit,
+      items: rows.slice(0, limit).map((row) => {
+        const {
+          kind,
+          lineId,
+          serviceId,
+          serviceName,
+          appointmentServiceId,
+          previousPrice,
+          newPrice,
+        } = row.changes as Prisma.JsonObject;
+        return {
+          id: row.id,
+          occurredAt: row.occurredAt,
+          actorEmail: row.actor?.email,
+          kind,
+          lineId,
+          serviceId,
+          serviceName,
+          appointmentServiceId,
+          previousPrice,
+          newPrice,
+        };
+      }),
+    };
   }
 
   private audit(

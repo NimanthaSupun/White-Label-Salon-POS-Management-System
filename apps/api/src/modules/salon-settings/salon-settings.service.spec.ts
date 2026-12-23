@@ -189,16 +189,48 @@ describe('SalonSettingsService', () => {
     });
   });
 
+  it('preserves omitted receipt fields and audits only a real change', async () => {
+    const { businessName, primaryColor, secondaryColor } = branding;
+    const fields = { businessName, primaryColor, secondaryColor };
+    const before = {
+      ...fields,
+      address: 'Test Street',
+      phone: '011 234 5678',
+      brNumber: 'QA-01',
+    };
+    const after = { ...before, phone: null };
+    const input = { ...fields, revision: updatedAt.toISOString() };
+    findUnique.mockReset().mockResolvedValue({ ...before, updatedAt });
+    await expect(
+      service.updateBranding(input, 'owner-id'),
+    ).resolves.toMatchObject(before);
+    expect(upsert).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
+
+    upsert.mockResolvedValue({
+      ...after,
+      updatedAt: new Date(updatedAt.getTime() + 1),
+    });
+    await service.updateBranding({ ...input, phone: null }, 'owner-id');
+    expect(audit).toHaveBeenCalledWith({
+      data: {
+        actorUserId: 'owner-id',
+        action: 'salon.settings.updated',
+        targetType: 'SalonSettings',
+        targetId: 'default',
+        changes: { before, after },
+      },
+    });
+  });
+
   it('does not change or audit newer settings when an older editor submits', async () => {
     const { businessName, primaryColor, secondaryColor } = branding;
-    findUnique
-      .mockReset()
-      .mockResolvedValue({
-        businessName,
-        primaryColor,
-        secondaryColor,
-        updatedAt,
-      });
+    findUnique.mockReset().mockResolvedValue({
+      businessName,
+      primaryColor,
+      secondaryColor,
+      updatedAt,
+    });
     await expect(
       service.updateBranding(
         {

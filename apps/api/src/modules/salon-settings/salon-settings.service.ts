@@ -1,3 +1,4 @@
+import type { brandImages } from './brand-images';
 import {
   ConflictException,
   Injectable,
@@ -25,8 +26,19 @@ const publicSelect = {
   logoUrl: true,
   faviconUrl: true,
 } as const;
-const editorSelect = { ...editableSelect, updatedAt: true } as const;
+const editorSelect = {
+  ...publicSelect,
+  address: true,
+  phone: true,
+  brNumber: true,
+  updatedAt: true,
+} as const;
 const defaults: EditableBrandingDto = {
+  logoUrl: null,
+  faviconUrl: null,
+  address: null,
+  phone: null,
+  brNumber: null,
   businessName: '',
   primaryColor: '#2563EB',
   secondaryColor: '#64748B',
@@ -38,6 +50,28 @@ function toEditor({
   ...fields
 }: BrandingFields & { updatedAt: Date }): EditableBrandingDto {
   return { ...fields, revision: updatedAt.toISOString() };
+}
+
+function auditFields({
+  businessName,
+  primaryColor,
+  secondaryColor,
+  address,
+  phone,
+  brNumber,
+  logoUrl,
+  faviconUrl,
+}: Omit<EditableBrandingDto, 'revision'>) {
+  return {
+    businessName,
+    primaryColor,
+    secondaryColor,
+    address,
+    phone,
+    brNumber,
+    logoUrl,
+    faviconUrl,
+  };
 }
 
 function parseCachedBranding(cached: string): SalonSettingsDto | null {
@@ -74,6 +108,27 @@ export class SalonSettingsService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
   ) {}
+
+  async image(name: string) {
+    if (!/^(logo|favicon)-[a-f0-9]{64}\.png$/.test(name))
+      throw new NotFoundException();
+    const url = '/brand/' + name;
+    const logo = name.startsWith('logo-');
+    const row = await this.prisma.client.salonSettings
+      .findUnique({
+        where: {
+          ...singleton,
+          ...(logo ? { logoUrl: url } : { faviconUrl: url }),
+        },
+        select: { logoPng: logo, faviconPng: !logo },
+      })
+      .catch(() => {
+        throw new ServiceUnavailableException('Brand image unavailable');
+      });
+    const data = logo ? row?.logoPng : row?.faviconPng;
+    if (!data) throw new NotFoundException();
+    return data;
+  }
 
   async getBranding(): Promise<SalonSettingsDto> {
     if (!this.redis.enabled) return this.readBranding();
@@ -115,7 +170,10 @@ export class SalonSettingsService {
   }
 
   async updateBranding(
-    { revision, ...fields }: EditableBrandingDto,
+    {
+      revision,
+      ...fields
+    }: EditableBrandingDto & Awaited<ReturnType<typeof brandImages>>,
     actorUserId: string,
   ): Promise<EditableBrandingDto> {
     try {
@@ -133,9 +191,18 @@ export class SalonSettingsService {
         }
         if (
           current &&
+          (fields.logoUrl === undefined ||
+            fields.logoUrl === current.logoUrl) &&
+          (fields.faviconUrl === undefined ||
+            fields.faviconUrl === current.faviconUrl) &&
           current.businessName === fields.businessName &&
           current.primaryColor === fields.primaryColor &&
-          current.secondaryColor === fields.secondaryColor
+          current.secondaryColor === fields.secondaryColor &&
+          (fields.address === undefined ||
+            fields.address === current.address) &&
+          (fields.phone === undefined || fields.phone === current.phone) &&
+          (fields.brNumber === undefined ||
+            fields.brNumber === current.brNumber)
         )
           return toEditor(current);
 
@@ -155,14 +222,8 @@ export class SalonSettingsService {
             targetType: 'SalonSettings',
             targetId: singleton.id,
             changes: {
-              before: current
-                ? {
-                    businessName: current.businessName,
-                    primaryColor: current.primaryColor,
-                    secondaryColor: current.secondaryColor,
-                  }
-                : null,
-              after: { ...fields },
+              before: current ? auditFields(current) : null,
+              after: auditFields(updated),
             },
           },
         });

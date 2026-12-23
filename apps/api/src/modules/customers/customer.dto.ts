@@ -94,3 +94,16 @@ export function parseCustomerQuery(query: Record<string, unknown>) {
     search: textField(q, 80, 'Search'),
   };
 }
+
+export function parseHistoryQuery(query: Record<string, unknown>) {
+  const { salesPage = '1', visitsPage = '1' } = readBody(query, [
+    'salesPage',
+    'visitsPage',
+  ]);
+  function page(value: unknown) {
+    if (typeof value !== 'string' || !/^[1-9]\d{0,5}$/.test(value))
+      throw new BadRequestException('Invalid customer history page');
+    return Number(value);
+  }
+  return { salesPage: page(salesPage), visitsPage: page(visitsPage) };
+}

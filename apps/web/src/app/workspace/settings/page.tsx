@@ -42,6 +42,16 @@ export default async function Settings({
           Your salon name and colors appear on the landing and sign-in pages.
         </p>
         <Link
+          href="/workspace/settings/tax"
+          className="workspace-settings-link"
+        >
+          <span>
+            <strong>Tax policies</strong>
+            <span>Review rates, effective dates and item classifications.</span>
+          </span>
+          <span aria-hidden="true">→</span>
+        </Link>
+        <Link
           href="/workspace/settings/hours"
           className="workspace-settings-link"
         >

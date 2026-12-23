@@ -1,10 +1,18 @@
 import "server-only";
+import { brandImage } from "./brand-image";
 import { cache } from "react";
 import { connection } from "next/server";
 import { salonApiUrl } from "./salon-api";
 
 type BrandingResult =
-  | { status: "ready"; name: string; primary: string; secondary: string }
+  | {
+      status: "ready";
+      name: string;
+      logo: string | null;
+      favicon: string | null;
+      primary: string;
+      secondary: string;
+    }
   | { status: "setup" | "unavailable" };
 
 const hexColor = /^#[0-9a-f]{6}$/i;
@@ -43,6 +51,8 @@ export async function getSalonBranding(): Promise<BrandingResult> {
     return {
       status: "ready",
       name: data.businessName.trim(),
+      logo: brandImage(data.logoUrl, "logo"),
+      favicon: brandImage(data.faviconUrl, "favicon"),
       primary: hexColor.test(data.primaryColor) ? data.primaryColor : "#2563EB",
       secondary: hexColor.test(data.secondaryColor)
         ? data.secondaryColor

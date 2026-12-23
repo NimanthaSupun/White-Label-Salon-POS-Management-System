@@ -11,7 +11,7 @@ import type { EditableBranding } from "./branding";
 
 type SaveSettingsState = {
   error?: string;
-  fields?: Omit<EditableBranding, "revision">;
+  fields?: Omit<EditableBranding, "revision" | "logoUrl" | "faviconUrl">;
 };
 
 export async function saveSalonSettings(
@@ -30,6 +30,20 @@ export async function saveSalonSettings(
   const businessName = form.get("businessName");
   const primaryColor = form.get("primaryColor");
   const secondaryColor = form.get("secondaryColor");
+  const address = form.get("address");
+  const phone = form.get("phone");
+  const brNumber = form.get("brNumber");
+  if (
+    typeof address !== "string" ||
+    address.length > 1000 ||
+    typeof phone !== "string" ||
+    phone.length > 32 ||
+    typeof brNumber !== "string" ||
+    brNumber.length > 100
+  )
+    return {
+      error: "Check the receipt details and reload the page if needed.",
+    };
   const revision = form.get("revision");
   if (
     typeof businessName !== "string" ||
@@ -42,10 +56,41 @@ export async function saveSalonSettings(
   )
     return { error: "Enter a salon name and two valid brand colors." };
 
-  const fields = { businessName, primaryColor, secondaryColor };
+  const fields = {
+    businessName,
+    primaryColor,
+    secondaryColor,
+    address,
+    phone,
+    brNumber,
+  };
+  const body = new FormData();
+  for (const [key, value] of Object.entries({ ...fields, revision }))
+    body.set(key, value);
+  for (const [kind, remove] of [
+    ["logo", "removeLogo"],
+    ["favicon", "removeFavicon"],
+  ]) {
+    const file = form.get(kind);
+    if (file instanceof File && file.name) {
+      if (
+        form.has(remove) ||
+        file.size > 400 * 1024 ||
+        !file.size ||
+        !["image/png", "image/jpeg", "image/webp"].includes(file.type)
+      )
+        return {
+          fields,
+          error:
+            "Choose a PNG, JPEG or WebP up to 400 KB. Remove or replace each image separately.",
+        };
+      body.set(kind, file);
+    }
+    if (form.has(remove)) body.set(remove, "yes");
+  }
   const response = await sessionApiRequest("admin/settings", request, {
     method: "PATCH",
-    body: JSON.stringify({ ...fields, revision: revision || null }),
+    body,
     csrfToken: session.csrfToken,
   });
 
@@ -61,12 +106,21 @@ export async function saveSalonSettings(
       error:
         "These settings changed since you opened the page. Reload to review the latest values before saving.",
     };
-  if (response?.status === 400)
-    return { fields, error: "Enter a salon name and two valid brand colors." };
+  if (response?.status === 400) {
+    const data = await response.json().catch(() => null);
+    return {
+      fields,
+      error:
+        data?.code === "brand_image"
+          ? "Choose a valid still PNG, JPEG or WebP up to 400 KB and 4096 pixels per side."
+          : data?.code === "settings_phone"
+            ? "Enter a Sri Lankan phone number or include the country code."
+            : "Check the salon name, colors and receipt details. Remove any unsupported characters.",
+    };
+  }
   if (!response?.ok)
     return { fields, error: "Couldn’t save salon settings. Please try again." };
 
-  for (const path of ["/", "/login", "/workspace", "/workspace/settings"])
-    revalidatePath(path);
+  revalidatePath("/", "layout");
   redirect("/workspace/settings?saved=1");
 }

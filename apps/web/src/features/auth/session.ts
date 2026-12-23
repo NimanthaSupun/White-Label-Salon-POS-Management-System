@@ -53,6 +53,7 @@ export async function sessionApiRequest(
     | "auth/me"
     | "auth/logout"
     | "admin/settings"
+    | "admin/tax-policies"
     | "admin/business-hours"
     | "appointments/availability/options"
     | `appointments/availability?${string}`
@@ -85,7 +86,7 @@ export async function sessionApiRequest(
     csrfToken,
   }: {
     method?: "GET" | "POST" | "PATCH";
-    body?: string;
+    body?: string | FormData;
     csrfToken?: string;
   } = {},
 ) {
@@ -95,7 +96,7 @@ export async function sessionApiRequest(
   const requestHeaders = new Headers();
   if (session.cookie) requestHeaders.set("cookie", session.cookie);
   if (session.origin) requestHeaders.set("origin", session.origin);
-  if (body !== undefined)
+  if (typeof body === "string")
     requestHeaders.set("content-type", "application/json");
   if (csrfToken) requestHeaders.set("x-csrf-token", csrfToken);
 

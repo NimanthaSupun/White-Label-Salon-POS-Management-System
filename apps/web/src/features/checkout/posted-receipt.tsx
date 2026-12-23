@@ -1,3 +1,5 @@
+import { TaxBreakdown } from "@/features/checkout/tax-breakdown";
+import { ReceiptLineDiscounts, ReceiptDiscounts } from "./receipt-discounts";
 import Link from "next/link";
 import { formatCatalogPrice } from "@/features/catalog/catalog";
 import { checkoutPath, tenders, type CheckoutDraft } from "./checkout";
@@ -63,11 +65,16 @@ export function PostedReceipt({ sale }: { sale: CheckoutDraft }) {
                     ` · ${format(line.unitPrice)} per ${line.unit}`}
                   {line.staffName && ` · ${line.staffName}`}
                 </p>
+                {(sale.hasDiscount || line.taxClass) && (
+                  <ReceiptLineDiscounts line={line} currency={sale.currency} />
+                )}
               </li>
             ))}
           </ul>
+          <ReceiptDiscounts sale={sale} />
+          <TaxBreakdown sale={sale} />
           <div className="checkout-summary">
-            <span>Total</span>
+            <span>{sale.hasDiscount ? "Total payable" : "Total"}</span>
             <strong>{sale.total !== null && format(sale.total)}</strong>
           </div>
         </section>

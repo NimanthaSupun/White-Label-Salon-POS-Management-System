@@ -1,3 +1,4 @@
+import { calculateTax, currentPolicy } from './tax';
 import { createHash } from 'node:crypto';
 import {
   ConflictException,
@@ -91,14 +92,21 @@ export class SalePostingService {
   async post(id: string, input: Post, actor: AuthUser) {
     const digest = createHash('sha256')
       .update(
-        JSON.stringify({ revision: input.revision, payments: input.payments }),
+        JSON.stringify({
+          revision: input.revision,
+          payments: input.payments,
+          taxPolicyId: input.taxPolicyId,
+        }),
       )
       .digest('hex');
     try {
       return await this.prisma.client.$transaction(
         async (tx) => {
           await tx.$queryRaw`SELECT id FROM sales WHERE id = ${id}::uuid FOR UPDATE`;
-          const draft = await tx.sale.findUnique({ where: { id }, select });
+          const draft = await tx.sale.findUnique({
+            where: { id, abandonment: null },
+            select,
+          });
           if (!draft) throw new NotFoundException('Checkout draft not found');
           const discounted =
             draft.billDiscountKind !== null ||
@@ -128,8 +136,7 @@ export class SalePostingService {
             })),
             billInput(draft),
           );
-          const total = priced.payable;
-          if (total === null || !draft.lines.length)
+          if (priced.payable === null || !draft.lines.length)
             throw conflict(
               'checkout_incomplete',
               'Add items and price every service before posting',
@@ -150,16 +157,34 @@ export class SalePostingService {
               'checkout_stale',
               'Review and reapply the discounts before posting',
             );
+          await tx.$executeRaw`LOCK TABLE tax_policies IN SHARE MODE`;
+          const postedAt = new Date(
+            Math.max(Date.now(), draft.updatedAt.getTime() + 1),
+          );
+          const policy = await currentPolicy(tx, postedAt);
+          if (policy?.id !== input.taxPolicyId)
+            throw conflict('checkout_stale', 'Review the updated tax policy');
+          const tax = calculateTax(
+            policy,
+            draft.lines.map((line, i) => ({
+              ...line,
+              netAmount: priced.lines[i].netAmount,
+            })),
+          );
+          if (tax.issue)
+            throw conflict(tax.issue, 'Review tax settings and totals');
+          const total = tax.total;
           checkPayments(total, input.payments);
           await this.verifyServices(tx, draft);
           const customer = await this.snapshotCustomer(tx, draft);
           const people = await this.snapshotStaff(tx, draft);
           const locationId = await this.checkStock(tx, draft);
 
-          for (const line of draft.lines) {
+          for (const [index, line] of draft.lines.entries()) {
             await tx.saleLine.update({
               where: { id: line.id },
               data: {
+                ...tax.snapshots[index],
                 stockLocationId: line.productId ? locationId : null,
                 staffNameSnapshot: line.staffId
                   ? people.get(line.staffId)
@@ -170,13 +195,13 @@ export class SalePostingService {
           const [sequence] = await tx.$queryRaw<
             { value: bigint }[]
           >`SELECT nextval('sale_receipt_number_seq') AS value`;
-          const postedAt = new Date(
-            Math.max(Date.now(), draft.updatedAt.getTime() + 1),
-          );
           await tx.sale.update({
             where: { id },
             data: {
               status: 'POSTED',
+              taxPolicyId: policy?.id,
+              taxAmount: tax.taxAmount,
+              taxAdded: tax.taxAdded,
               receiptNumber: sequence.value,
               total,
               customerNameSnapshot: customer,
@@ -221,6 +246,8 @@ export class SalePostingService {
               targetId: id,
               changes: {
                 receiptNumber,
+                taxPolicyId: policy?.id ?? null,
+                taxAmount: tax.taxAmount.toFixed(2),
                 grossSubtotal: priced.grossSubtotal.toFixed(2),
                 itemDiscountTotal: priced.itemDiscountTotal.toFixed(2),
                 billDiscountAmount: priced.billDiscountAmount.toFixed(2),

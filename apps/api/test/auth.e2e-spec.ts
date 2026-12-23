@@ -284,6 +284,8 @@ describe('Authentication (e2e)', () => {
           'checkout:draft',
           'checkout:post',
           'checkout:discount',
+          'checkout:price-history',
+          'checkout:reverse',
           'appointments:availability',
           'appointments:create',
           'appointments:read',
@@ -493,6 +495,76 @@ describe('Authentication (e2e)', () => {
       .expect(200, branding);
   });
 
+  it('protects multipart branding and rejects unsafe files before changing settings', async () => {
+    const save = () =>
+      request(app.getHttpServer())
+        .patch(settingsUrl)
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .field('businessName', branding.businessName)
+        .field('primaryColor', branding.primaryColor)
+        .field('secondaryColor', branding.secondaryColor)
+        .field('revision', '');
+    await save().field('removeLogo', 'yes').expect(403);
+    await save()
+      .set('X-CSRF-Token', csrfToken)
+      .attach('logo', Buffer.from('<svg/>'), 'fake.png')
+      .expect(400);
+    await save()
+      .set('X-CSRF-Token', csrfToken)
+      .attach('favicon', Buffer.alloc(410000), 'large.png')
+      .expect(413);
+    expect(settings.updateBranding).not.toHaveBeenCalled();
+    await save()
+      .set('X-CSRF-Token', csrfToken)
+      .field('removeLogo', 'yes')
+      .expect(200);
+    expect(settings.updateBranding).toHaveBeenCalledWith(
+      { ...branding, revision: null, logoUrl: null, logoPng: null },
+      user.id,
+    );
+  });
+
+  it('validates optional receipt fields and preserves omitted fields', async () => {
+    const save = (fields: Record<string, unknown>) =>
+      request(app.getHttpServer())
+        .patch(settingsUrl)
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrfToken)
+        .send({ ...branding, ...fields });
+    for (const fields of [
+      { phone: 'abc' },
+      { address: 'x'.repeat(501) },
+      { brNumber: 'x'.repeat(101) },
+      { address: 42 },
+      { brNumber: 'bad\nline' },
+      { phone: '123\u0000' },
+      { logoUrl: 'https://example.test' },
+    ])
+      await save(fields).expect(400);
+    expect(settings.updateBranding).not.toHaveBeenCalled();
+    await save({
+      address: ' Street\r\nColombo ',
+      phone: ' 011 234 5678 ',
+      brNumber: ' REG-01 ',
+    }).expect(200);
+    expect(settings.updateBranding).toHaveBeenLastCalledWith(
+      {
+        ...branding,
+        address: 'Street\nColombo',
+        phone: '011 234 5678',
+        brNumber: 'REG-01',
+      },
+      user.id,
+    );
+    await save({ address: ' ', brNumber: null }).expect(200);
+    expect(settings.updateBranding).toHaveBeenLastCalledWith(
+      { ...branding, address: null, brNumber: null },
+      user.id,
+    );
+  });
+
   it('requires CSRF and accepts only normalized branding fields for owner writes', async () => {
     await request(app.getHttpServer())
       .patch(settingsUrl)
@@ -505,7 +577,7 @@ describe('Authentication (e2e)', () => {
       .set('Origin', origin)
       .set('Cookie', cookie)
       .set('X-CSRF-Token', csrfToken)
-      .send({ ...branding, address: 'private field' })
+      .send({ ...branding, currency: 'USD' })
       .expect(400);
     expect(settings.updateBranding).not.toHaveBeenCalled();
 

@@ -93,6 +93,18 @@ export class StockService {
               occurredAt: true,
               kind: true,
               location: { select: { name: true } },
+              returned: {
+                select: {
+                  line: {
+                    select: {
+                      nameSnapshot: true,
+                      unitSnapshot: true,
+                      product: { select: { sku: true } },
+                      sale: { select: { id: true, receiptNumber: true } },
+                    },
+                  },
+                },
+              },
               saleLine: {
                 select: {
                   nameSnapshot: true,
@@ -129,9 +141,14 @@ export class StockService {
               kind: row.kind,
               productId: row.productId,
               productName:
-                row.line?.productNameSnapshot ?? row.saleLine!.nameSnapshot,
-              sku: row.line?.skuSnapshot ?? row.saleLine!.product!.sku,
-              unit: row.line?.unitSnapshot ?? row.saleLine!.unitSnapshot,
+                row.line?.productNameSnapshot ??
+                (row.saleLine ?? row.returned?.line)!.nameSnapshot,
+              sku:
+                row.line?.skuSnapshot ??
+                (row.saleLine ?? row.returned?.line)!.product!.sku,
+              unit:
+                row.line?.unitSnapshot ??
+                (row.saleLine ?? row.returned?.line)!.unitSnapshot,
               location: row.location.name,
               quantity: row.quantityDelta.toFixed(3),
               occurredAt: row.occurredAt,
@@ -139,9 +156,10 @@ export class StockService {
               receiptNumber: receiptNumber(
                 row.line?.receipt.receiptNumber ?? null,
               ),
-              saleId: row.saleLine?.sale.id ?? null,
+              saleId: (row.saleLine ?? row.returned?.line)?.sale.id ?? null,
               saleReceiptNumber: saleNumber(
-                row.saleLine?.sale.receiptNumber ?? null,
+                (row.saleLine ?? row.returned?.line)?.sale.receiptNumber ??
+                  null,
               ),
             })),
           };
