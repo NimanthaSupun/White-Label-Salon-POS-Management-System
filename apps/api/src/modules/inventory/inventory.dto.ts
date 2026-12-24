@@ -139,3 +139,73 @@ export function parseLowStockList(input: unknown) {
     );
   return { search: q.trim().replace(/[\\%_]/g, '\\$&'), page: readPage(page) };
 }
+
+function explanation(value: unknown) {
+  if (
+    typeof value !== 'string' ||
+    value.trim().length < 3 ||
+    value.trim().length > 250 ||
+    /\p{Cc}/u.test(value)
+  )
+    throw new BadRequestException(
+      'Enter a reason or evidence of 3 to 250 characters',
+    );
+  return value.trim();
+}
+export function parseStockChange(
+  input: unknown,
+  operation: 'COUNT' | 'ADJUST' | 'OPENING',
+) {
+  const fields =
+    operation === 'COUNT'
+      ? ['countedQuantity', 'unitCost']
+      : operation === 'OPENING'
+        ? ['totalValue', 'evidence']
+        : ['kind', 'quantity', 'unitCost'];
+  const data = record(input, [
+    'requestId',
+    'productId',
+    'revision',
+    'reason',
+    ...fields,
+  ]);
+  const kind = operation === 'ADJUST' ? data.kind : operation;
+  if (
+    typeof kind !== 'string' ||
+    (operation === 'ADJUST' && !['GAIN', 'LOSS', 'DAMAGE'].includes(kind))
+  )
+    throw new BadRequestException('Invalid stock change');
+  const { unitCost, totalValue, revision } = data;
+  const quantity = operation === 'COUNT' ? data.countedQuantity : data.quantity;
+  if (typeof revision !== 'string' || revision.length > 80 || !revision)
+    throw new BadRequestException('Reload stock');
+  if (
+    operation !== 'OPENING' &&
+    (typeof quantity !== 'string' ||
+      !/^\d{1,11}(\.\d{1,3})?$/.test(quantity) ||
+      (operation === 'ADJUST' && !/[1-9]/.test(quantity)))
+  )
+    throw new BadRequestException('Invalid stock quantity');
+  if (
+    unitCost !== undefined &&
+    (typeof unitCost !== 'string' || !/^\d{1,12}(\.\d{1,2})?$/.test(unitCost))
+  )
+    throw new BadRequestException('Invalid acquisition cost');
+  if (
+    operation === 'OPENING' &&
+    (typeof totalValue !== 'string' ||
+      !/^\d{1,28}(\.\d{1,6})?$/.test(totalValue))
+  )
+    throw new BadRequestException('Invalid opening value');
+  return {
+    requestId: inventoryId(data.requestId),
+    productId: inventoryId(data.productId),
+    kind,
+    revision,
+    reason: explanation(data.reason),
+    quantity: typeof quantity === 'string' ? quantity : undefined,
+    unitCost,
+    totalValue: typeof totalValue === 'string' ? totalValue : undefined,
+    evidence: operation === 'OPENING' ? explanation(data.evidence) : undefined,
+  };
+}

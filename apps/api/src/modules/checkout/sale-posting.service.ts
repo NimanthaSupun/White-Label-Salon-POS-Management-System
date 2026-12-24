@@ -1,3 +1,4 @@
+import { enableCostSnapshots } from '../inventory/cost-policy';
 import { calculateTax, currentPolicy } from './tax';
 import { createHash } from 'node:crypto';
 import {
@@ -158,6 +159,9 @@ export class SalePostingService {
               'Review and reapply the discounts before posting',
             );
           await tx.$executeRaw`LOCK TABLE tax_policies IN SHARE MODE`;
+          await tx.$executeRaw`LOCK TABLE commission_rules IN SHARE MODE`;
+          if (input.payments.some((p) => p.method === 'CASH'))
+            await tx.$executeRaw`LOCK TABLE cash_sessions IN SHARE ROW EXCLUSIVE MODE`;
           const postedAt = new Date(
             Math.max(Date.now(), draft.updatedAt.getTime() + 1),
           );
@@ -219,6 +223,7 @@ export class SalePostingService {
                 saleId: id,
               })),
             });
+          if (locationId) await enableCostSnapshots(tx);
           if (locationId)
             await tx.stockMovement.createMany({
               data: draft.lines.flatMap((line) =>

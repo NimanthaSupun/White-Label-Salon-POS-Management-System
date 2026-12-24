@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { Dashboard } from "./dashboard";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getWorkspaceSession } from "@/features/workspace/access";
@@ -47,6 +49,15 @@ export default async function Workspace({
             : "You’re signed in to the staff workspace."}
         </p>
       </div>
+      {(session.capabilities.includes("finance:manage") ||
+        session.capabilities.includes("commissions:own")) && (
+        <Suspense fallback={<p role="status">Loading salon overview…</p>}>
+          <Dashboard
+            owner={session.capabilities.includes("finance:manage")}
+            query={params}
+          />
+        </Suspense>
+      )}
       {params.signOut === "unavailable" && (
         <p className="workspace-notice workspace-error" role="alert">
           Couldn’t sign out. Please try again.
@@ -201,6 +212,18 @@ export default async function Workspace({
           </Link>
         )}
       </div>
+      <details className="install-guide">
+        <summary>Install this workspace</summary>
+        <p>
+          In Chrome or Edge, open the browser menu and choose Install app or Add
+          to Home screen when available. In Safari on iPhone or iPad, use Share
+          and Add to Home Screen.
+        </p>
+        <p>
+          You can also keep using this browser. Both options require a
+          connection. Sign out on shared devices.
+        </p>
+      </details>
     </WorkspaceShell>
   );
 }

@@ -1,0 +1,28 @@
+.overview-values,
+.overview-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 14px;
+  margin: 0;
+}
+.overview-values div {
+  border-left: 3px solid var(--workspace-rule);
+  padding: 8px 12px;
+}
+.overview-values dt {
+  color: var(--workspace-muted);
+  font-size: 0.93rem;
+}
+.overview-values dd {
+  font-size: 1.5rem;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+  margin: 5px 0 0;
+}
+.overview-pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+.overview-pair p {
+  margin-block: 12px;
+  color: var(--workspace-muted);
+}

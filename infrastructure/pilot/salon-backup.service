@@ -1,0 +1,14 @@
+[Unit]
+Description=Encrypted salon database backup
+RequiresMountsFor=/mnt/salon-backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=salon-backup
+EnvironmentFile=/etc/salon/backup.env
+Environment=BACKUP_DIR=/mnt/salon-backup
+ExecStart=/opt/salon/infrastructure/pilot/backup.sh
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes

@@ -65,7 +65,10 @@ export default async function Stock({
       <div className="workspace-heading">
         <h1>Stock movement history</h1>
       </div>
-      <StockViews current="movements" />
+      <StockViews
+        owner={access.session.capabilities.includes("inventory:valuation")}
+        current="movements"
+      />
       <div className="inventory-profile">
         <section
           className="workspace-panel catalog-editor workspace-editor"
@@ -104,6 +107,14 @@ export default async function Stock({
               {data.product.name} · {data.product.sku}
             </h2>
             <p>
+              {access.session.capabilities.includes("inventory:valuation") && (
+                <Link
+                  className="catalog-link"
+                  href={`/workspace/stock/valuation?productId=${data.product.id}`}
+                >
+                  Count or adjust stock
+                </Link>
+              )}{" "}
               On hand:{" "}
               <strong>
                 {data.onHand} {data.product.unit}
@@ -130,6 +141,9 @@ export default async function Stock({
                       <div>
                         <strong>
                           {movement.kind === "RETURN" && "Returned · "}
+                          {["GAIN", "LOSS", "DAMAGE", "COUNT"].includes(
+                            movement.kind,
+                          ) && movement.kind + " · "}
                           {movement.quantity.startsWith("-") ? "" : "+"}
                           {movement.quantity} {movement.unit}
                         </strong>

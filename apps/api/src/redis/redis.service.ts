@@ -13,7 +13,8 @@ export class RedisService implements OnModuleDestroy {
     if (url) {
       this.client = new Redis(url, {
         lazyConnect: true,
-        keyPrefix: 'salon:cache:',
+        keyPrefix:
+          'salon:cache:' + config.get('APP_ORIGIN', { infer: true }) + ':',
         connectTimeout: 1000,
         commandTimeout: 1000,
         enableReadyCheck: false,

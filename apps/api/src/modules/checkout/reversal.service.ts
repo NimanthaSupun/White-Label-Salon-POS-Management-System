@@ -1,3 +1,4 @@
+import { enableCostSnapshots } from '../inventory/cost-policy';
 import { createHash } from 'node:crypto';
 import {
   ConflictException,
@@ -293,6 +294,8 @@ export class ReversalService {
         return { id: existing.id, number: correctionNumber(existing.number) };
       }
       await tx.$queryRaw`SELECT id FROM refund_settings WHERE id=1 FOR SHARE`;
+      if (input.payments.length)
+        await tx.$executeRaw`LOCK TABLE cash_sessions IN SHARE ROW EXCLUSIVE MODE`;
       const createdAt = new Date();
       const current = await state(tx, id, createdAt);
       const { entries, total, revision } = calculate(current, input);
@@ -328,6 +331,20 @@ export class ReversalService {
         },
         include: { lines: true },
       });
+      const restocks = result.lines.filter((e) => e.disposition === 'RESTOCK');
+      if (restocks.length) {
+        const ids = restocks.map(
+          (e) =>
+            current.lines.find((l) => l.source.id === e.lineId)!.source
+              .productId!,
+        );
+        const active = await tx.$queryRaw<
+          { id: string }[]
+        >`SELECT id FROM products WHERE id IN (${Prisma.join(ids.map((x) => Prisma.sql`${x}::uuid`))}) AND active ORDER BY id FOR UPDATE`;
+        if (active.length !== new Set(ids).size)
+          conflict('Cannot restock an archived product');
+        await enableCostSnapshots(tx);
+      }
       for (const entry of result.lines) {
         if (entry.disposition !== 'RESTOCK') continue;
         const line = current.lines.find(

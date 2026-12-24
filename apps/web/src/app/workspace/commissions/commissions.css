@@ -1,0 +1,72 @@
+.commission-content,
+.commission-grid,
+.commission-totals,
+.commission-filters {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.commission-content {
+  margin-top: 16px;
+}
+.commission-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+}
+.commission-totals,
+.commission-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+}
+.commission-content :is(select, input) {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 8px;
+  background: transparent;
+}
+.commission-content h2,
+.commission-content summary {
+  font-size: 1.12rem;
+  font-weight: 700;
+}
+.commission-totals > div {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--workspace-rule);
+}
+.commission-totals dd {
+  margin: 5px 0 0;
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+.commission-totals > div:last-child {
+  color: var(--workspace-accent);
+  background: color-mix(in srgb, var(--workspace-accent) 7%, transparent);
+}
+.commission-heading {
+  display: flex;
+  gap: 6px 14px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.commission-row {
+  display: grid;
+  gap: 6px;
+  padding-block: 12px;
+  border-top: 1px solid var(--workspace-rule);
+  overflow-wrap: anywhere;
+}
+.commission-row time,
+.commission-content small {
+  font-size: 0.875rem;
+}
+.commission-content .workspace-field,
+.commission-grid > * {
+  min-width: 0;
+}

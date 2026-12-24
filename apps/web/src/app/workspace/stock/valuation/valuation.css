@@ -1,0 +1,40 @@
+.valuation-grid,
+.valuation-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 16px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.valuation-figures {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 10px;
+}
+.valuation-figures dd,
+.valuation-record summary,
+.valuation-grid h2 {
+  font-weight: 700;
+}
+.valuation-record {
+  border-top: 1px solid var(--workspace-rule);
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+article.valuation-record {
+  display: grid;
+  gap: 8px;
+}
+.valuation-record summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 10px;
+}
+.valuation-record select {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--workspace-rule);
+  background: transparent;
+  border-radius: 8px;
+}

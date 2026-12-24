@@ -22,6 +22,10 @@ export type Capability =
   | 'checkout:discount'
   | 'checkout:price-history'
   | 'checkout:reverse'
+  | 'inventory:valuation'
+  | 'commissions:manage'
+  | 'finance:manage'
+  | 'commissions:own'
   | 'appointments:availability'
   | 'appointments:create'
   | 'appointments:read'
@@ -49,6 +53,9 @@ const capabilities: Readonly<Record<SalonRole, readonly Capability[]>> = {
     'checkout:discount',
     'checkout:price-history',
     'checkout:reverse',
+    'inventory:valuation',
+    'commissions:manage',
+    'finance:manage',
     'appointments:availability',
     'appointments:create',
     'appointments:read',
@@ -86,7 +93,7 @@ const capabilities: Readonly<Record<SalonRole, readonly Capability[]>> = {
     'appointments:update-status',
     'appointments:reschedule',
   ],
-  STYLIST: [...sessionCapabilities, 'appointments:read-own'],
+  STYLIST: [...sessionCapabilities, 'appointments:read-own', 'commissions:own'],
 };
 
 export const Public = () => SetMetadata(publicRouteKey, true);

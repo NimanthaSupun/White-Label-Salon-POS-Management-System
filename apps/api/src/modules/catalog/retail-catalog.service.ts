@@ -288,7 +288,7 @@ export class RetailCatalogService {
           let row: ProductRecord;
           let before: ReturnType<typeof productAudit> | null = null;
           if (edit) {
-            // Receiving takes a shared product lock before it posts stock.
+            // Use the same product lock as stock posting.
             await tx.$queryRaw`SELECT id FROM products WHERE id = ${edit.id}::uuid FOR UPDATE`;
             const current = await tx.product.findUnique({
               where: { id: edit.id },

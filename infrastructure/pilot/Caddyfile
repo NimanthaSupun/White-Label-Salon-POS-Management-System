@@ -1,0 +1,4 @@
+# Dedicated origin per salon. Point DNS here before enabling this site.
+{$SALON_HOST} {
+    reverse_proxy 127.0.0.1:{$WEB_PORT:3000}
+}

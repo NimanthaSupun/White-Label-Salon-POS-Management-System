@@ -53,6 +53,20 @@ export async function sessionApiRequest(
     | "auth/me"
     | "auth/logout"
     | "admin/settings"
+    | `dashboard?${string}`
+    | "me/dashboard"
+    | "expense-categories"
+    | `expense-categories/${string}`
+    | "expenses"
+    | `expenses?${string}`
+    | `expenses/${string}`
+    | `reconciliation/daily?${string}`
+    | "cash-sessions"
+    | `cash-sessions?${string}`
+    | `cash-sessions/${string}`
+    | "commissions/rules"
+    | `commissions/report?${string}`
+    | `me/commissions?${string}`
     | "admin/tax-policies"
     | "admin/business-hours"
     | "appointments/availability/options"
@@ -70,9 +84,14 @@ export async function sessionApiRequest(
     | "suppliers"
     | `suppliers?${string}`
     | `suppliers/${string}`
+    | "stock/counts"
+    | "stock/adjustments"
+    | "stock/opening-valuations"
     | "goods-receipts"
     | `goods-receipts?${string}`
     | `goods-receipts/${string}`
+    | `stock/valuation?${string}`
+    | `stock/products/${string}/count`
     | `stock/movements?${string}`
     | `stock/low-stock?${string}`
     | "sales"

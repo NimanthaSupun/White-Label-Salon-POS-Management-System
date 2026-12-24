@@ -358,7 +358,7 @@ export class GoodsReceiptsService {
         );
       const supplier = await this.activeSupplier(tx, row.supplierId);
       const productIds = [...new Set(row.lines.map((line) => line.productId))];
-      await tx.$queryRaw`SELECT id FROM products WHERE id IN (${Prisma.join(productIds.map((productId) => Prisma.sql`${productId}::uuid`))}) ORDER BY id FOR SHARE`;
+      await tx.$queryRaw`SELECT id FROM products WHERE id IN (${Prisma.join(productIds.map((productId) => Prisma.sql`${productId}::uuid`))}) ORDER BY id FOR UPDATE`;
       const products = new Map(
         (
           await tx.product.findMany({

@@ -3,8 +3,10 @@ import { lowStockPath, stockPath } from "./inventory";
 
 export function StockViews({
   current,
+  owner,
 }: {
-  current: "movements" | "low-stock";
+  owner: boolean;
+  current: "valuation" | "movements" | "low-stock";
 }) {
   return (
     <nav className="catalog-tabs" aria-label="Stock views">
@@ -20,6 +22,14 @@ export function StockViews({
       >
         Low stock
       </Link>
+      {owner && (
+        <Link
+          href="/workspace/stock/valuation"
+          aria-current={current === "valuation" ? "page" : undefined}
+        >
+          Valuation & counts
+        </Link>
+      )}
     </nav>
   );
 }

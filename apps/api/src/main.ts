@@ -1,3 +1,4 @@
+import type { Request, Response, NextFunction } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
@@ -8,6 +9,12 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api/v1');
   app.enableShutdownHooks();
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.removeHeader('X-Powered-By');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
 
   const config = app.get<ConfigService<ApiEnvironment, true>>(ConfigService);
   app.enableCors({

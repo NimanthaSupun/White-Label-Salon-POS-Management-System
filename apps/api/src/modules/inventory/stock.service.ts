@@ -93,6 +93,13 @@ export class StockService {
               occurredAt: true,
               kind: true,
               location: { select: { name: true } },
+              change: {
+                select: {
+                  kind: true,
+                  unit: true,
+                  product: { select: { sku: true, name: true } },
+                },
+              },
               returned: {
                 select: {
                   line: {
@@ -138,15 +145,18 @@ export class StockService {
             hasNext: rows.length > pageSize,
             items: rows.slice(0, pageSize).map((row) => ({
               id: row.id,
-              kind: row.kind,
+              kind: row.change?.kind ?? row.kind,
               productId: row.productId,
               productName:
+                row.change?.product.name ??
                 row.line?.productNameSnapshot ??
                 (row.saleLine ?? row.returned?.line)!.nameSnapshot,
               sku:
+                row.change?.product.sku ??
                 row.line?.skuSnapshot ??
                 (row.saleLine ?? row.returned?.line)!.product!.sku,
               unit:
+                row.change?.unit ??
                 row.line?.unitSnapshot ??
                 (row.saleLine ?? row.returned?.line)!.unitSnapshot,
               location: row.location.name,

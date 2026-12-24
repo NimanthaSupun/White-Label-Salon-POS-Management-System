@@ -1,3 +1,12 @@
+import { dashboard, period } from '../src/modules/finance/dashboard';
+import { Prisma } from '../src/generated/prisma/client';
+import { CommissionsController } from '../src/modules/commissions/commissions.controller';
+import { CommissionsService } from '../src/modules/commissions/commissions.service';
+import { salonClock } from '../src/modules/schedule-clock';
+import { StockService } from '../src/modules/inventory/stock.service';
+import { GoodsReceiptsService } from '../src/modules/inventory/goods-receipts.service';
+import { ValuationService } from '../src/modules/inventory/valuation.service';
+import { ValuationController } from '../src/modules/inventory/valuation.controller';
 import { ReversalController } from '../src/modules/checkout/reversal.controller';
 import { ReversalService } from '../src/modules/checkout/reversal.service';
 import { TaxController } from '../src/modules/checkout/tax.controller';
@@ -30,6 +39,7 @@ describe('Discounted draft transactions', () => {
   const token = 's'.repeat(43),
     origin = 'http://localhost:3000';
   let role = 'OWNER';
+  let sessionUser: string = owner;
   beforeAll(async () => {
     const database = process.env.DISCOUNT_TEST_DATABASE_URL;
     const url = database && new URL(database);
@@ -46,16 +56,22 @@ describe('Discounted draft transactions', () => {
     const module = await Test.createTestingModule({
       controllers: [
         CustomersController,
+        CommissionsController,
         CheckoutController,
         TaxController,
         ReversalController,
+        ValuationController,
         CheckoutDiscountController,
       ],
       providers: [
         PrismaService,
         CustomersService,
+        CommissionsService,
         CheckoutService,
         ReversalService,
+        StockService,
+        GoodsReceiptsService,
+        ValuationService,
         SalePostingService,
         {
           provide: ConfigService,
@@ -70,7 +86,7 @@ describe('Discounted draft transactions', () => {
           useValue: {
             findActiveSession: () => ({
               id: 'session',
-              user: { id: owner, role, email: 'owner@example.test' },
+              user: { id: sessionUser, role, email: 'owner@example.test' },
             }),
           },
         },
@@ -282,7 +298,7 @@ describe('Discounted draft transactions', () => {
       await tx.$executeRaw`INSERT INTO goods_receipts(id,supplier_id,received_on,created_by_user_id) VALUES (${receipt}::uuid,${supplier.id}::uuid,current_date,${owner}::uuid)`;
       await tx.$executeRaw`INSERT INTO goods_receipt_lines(id,receipt_id,line_number,product_id,location_id,quantity,unit_cost,selling_price_snapshot,product_name_snapshot,sku_snapshot,unit_snapshot)
       VALUES (${incoming}::uuid,${receipt}::uuid,1,${product.id}::uuid,${location.id}::uuid,1,50,100,'Shampoo','SH01','bottle')`;
-      await tx.$executeRaw`UPDATE goods_receipts SET status='POSTED',receipt_number=1,supplier_name_snapshot='Supplier',total_cost=50,posted_by_user_id=${owner}::uuid,posted_at=now(),posting_revision=updated_at WHERE id=${receipt}::uuid`;
+      await tx.$executeRaw`UPDATE goods_receipts SET status='POSTED',receipt_number=nextval('goods_receipt_number_seq'),supplier_name_snapshot='Supplier',total_cost=50,posted_by_user_id=${owner}::uuid,posted_at=now(),posting_revision=updated_at WHERE id=${receipt}::uuid`;
       await tx.$executeRaw`INSERT INTO stock_movements(product_id,location_id,quantity_delta,value_delta,goods_receipt_line_id,actor_user_id,occurred_at) VALUES (${product.id}::uuid,${location.id}::uuid,1,50,${incoming}::uuid,${owner}::uuid,now())`;
     });
     const checkout = app.get(CheckoutService);
@@ -1014,7 +1030,583 @@ describe('Discounted draft transactions', () => {
     ]);
   });
 
+  function stock(path: string, method: 'post' | 'get' = 'get', csrf = true) {
+    const req = request(app.getHttpServer())
+      [method]('/api/v1/stock/' + path)
+      .set('Origin', origin)
+      .set('Cookie', 'salon_session=' + token);
+    return csrf ? req.set('X-CSRF-Token', csrfTokenFor(token)) : req;
+  }
+  it('locks counts and adjustments, validates owner access and rolls back failed audits', async () => {
+    const db = prisma.client;
+    const { id: productId } = await db.product.create({
+      data: {
+        sku: 'COUNT',
+        name: 'Count item',
+        unit: 'box',
+        sellingPrice: '100',
+      },
+    });
+    const detail = () => app.get(ValuationService).detail(productId);
+    for (role of ['STYLIST', 'RECEPTIONIST', 'MANAGER']) {
+      await stock('valuation').expect(403);
+      await stock('products/' + productId + '/count').expect(403);
+      await stock('adjustments', 'post').send({}).expect(403);
+    }
+    role = 'OWNER';
+    const initial = await detail();
+    const change = {
+      productId,
+      requestId: randomUUID(),
+      revision: initial.revision,
+      reason: 'Stock count',
+      countedQuantity: '3',
+    };
+    const gain = { ...change, unitCost: '12.50' };
+    await stock('counts', 'post', false).send(gain).expect(403);
+    await stock('counts', 'post').send(change).expect(400);
+    await stock('counts', 'post')
+      .send({ ...gain, expected: '3' })
+      .expect(400);
+    await stock('counts', 'post').send(gain).expect(201);
+    await stock('counts', 'post').send(gain).expect(201);
+    await stock('counts', 'post')
+      .send({ ...gain, reason: 'Changed' })
+      .expect(409);
+    const before = await detail();
+    expect(before).toMatchObject({
+      quantity: '3.000',
+      value: '37.500000',
+      average: '12.500000',
+    });
+    await stock('counts', 'post')
+      .send({ ...change, requestId: randomUUID(), revision: before.revision })
+      .expect(201);
+    expect((await detail()).movements).toHaveLength(1);
+    expect((await detail()).changes.map((c) => c.variance)).toEqual([
+      '0.000',
+      '3.000',
+    ]);
+    const loss = {
+      productId,
+      requestId: randomUUID(),
+      revision: (await detail()).revision,
+      kind: 'DAMAGE',
+      quantity: '2',
+      reason: 'Damaged stock',
+    };
+    await db.$executeRaw`ALTER TABLE audit_events ADD CONSTRAINT reject_damage CHECK(action <> 'stock.damage') NOT VALID`;
+    try {
+      await stock('adjustments', 'post').send(loss).expect(503);
+    } finally {
+      await db.$executeRaw`ALTER TABLE audit_events DROP CONSTRAINT reject_damage`;
+    }
+    expect((await detail()).revision).toBe(loss.revision);
+    const results = await Promise.all(
+      [loss, { ...loss, requestId: randomUUID() }].map((x) =>
+        stock('adjustments', 'post').send(x),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const after = await detail();
+    expect(after).toMatchObject({ quantity: '1.000', value: '12.500000' });
+    await stock('adjustments', 'post')
+      .send({ ...loss, requestId: randomUUID(), revision: after.revision })
+      .expect(409);
+    await stock('adjustments', 'post')
+      .send({
+        ...loss,
+        kind: 'GAIN',
+        unitCost: '12.50',
+        requestId: randomUUID(),
+        revision: after.revision,
+      })
+      .expect(201);
+    await stock('counts', 'post')
+      .send({ ...change, requestId: randomUUID(), revision: before.revision })
+      .expect(409);
+    const movement = await app
+      .get(StockService)
+      .movements({ page: 1, productId });
+    expect(movement.onHand).toBe('3.000');
+    expect(JSON.stringify(movement)).not.toMatch(
+      /unitCost|balanceAfter|Damaged stock/,
+    );
+    await db.product.update({
+      where: { id: productId },
+      data: { active: false },
+    });
+    await stock('counts', 'post')
+      .send({
+        ...change,
+        requestId: randomUUID(),
+        revision: (await detail()).revision,
+      })
+      .expect(409);
+  });
+  it('values purchases, sales and returns at original cost and exhausts the final residual', async () => {
+    role = 'OWNER';
+    const db = prisma.client;
+    const { id: productId } = await db.product.create({
+      data: {
+        sku: 'VALUE',
+        name: 'Cost item',
+        unit: 'box',
+        sellingPrice: '200',
+      },
+    });
+    const { id: supplierId } = await db.supplier.create({
+      data: { name: 'Cost supplier' },
+    });
+    const grn = app.get(GoodsReceiptsService);
+    const detail = () => app.get(ValuationService).detail(productId);
+    async function receive(quantity: string, unitCost: string) {
+      const receipt = await grn.create(
+        {
+          supplierId,
+          receivedOn: new Date('2026-01-01'),
+          supplierReference: null,
+          requestId: randomUUID(),
+        },
+        owner,
+      );
+      const added = await grn.addLine(receipt.id, {
+        revision: receipt.revision,
+        requestId: randomUUID(),
+        productId,
+        quantity,
+        unitCost,
+      });
+      await grn.post(receipt.id, added.revision, owner);
+    }
+    await receive('10', '100');
+    await receive('5', '160');
+    expect(await detail()).toMatchObject({
+      quantity: '15.000',
+      value: '1800.000000',
+      average: '120.000000',
+    });
+    const checkout = app.get(CheckoutService);
+    async function prepare() {
+      const draft = await checkout.create(randomUUID(), owner);
+      return checkout.addLine(
+        draft.id,
+        {
+          kind: 'product',
+          itemId: productId,
+          staffId: null,
+          quantity: '2',
+          unitPrice: null,
+          revision: draft.revision,
+          requestId: randomUUID(),
+        },
+        { id: owner, email: 'owner@example.test', role: 'OWNER' },
+      );
+    }
+    const sale = await prepare();
+    await call(sale.id + '/post', 'post')
+      .send(cash(sale.revision, '400'))
+      .expect(200);
+    expect(await detail()).toMatchObject({
+      quantity: '13.000',
+      value: '1560.000000',
+    });
+    await receive('2', '180');
+    const path = sale.id + '/reversals';
+    const lineId = sale.lines[0].id;
+    const { id: paymentId } = await db.payment.findFirstOrThrow({
+      where: { saleId: sale.id },
+    });
+    const selection = {
+      kind: 'REFUND',
+      lines: [{ lineId, quantity: '1', disposition: 'RESTOCK' }],
+    };
+    const response = await call(path + '/preview', 'post')
+      .send(selection)
+      .expect(200);
+    const { preview } = response.body as { preview: { revision: string } };
+    await call(path, 'post')
+      .send({
+        ...selection,
+        requestId: randomUUID(),
+        revision: preview.revision,
+        confirmed: true,
+        reason: 'Product returned',
+        payments: [{ paymentId, amount: '200' }],
+      })
+      .expect(201);
+    const current = await detail();
+    expect(current).toMatchObject({
+      quantity: '16.000',
+      value: '2040.000000',
+      average: '127.500000',
+    });
+    const cost = current.movements.find((m) => m.kind === 'RETURN')!.cost!;
+    expect(cost.delta!.toFixed(6)).toBe('120.000000');
+    await expect(
+      db.movementCost.update({
+        where: { movementId: current.movements[0].id },
+        data: { delta: 0 },
+      }),
+    ).rejects.toThrow();
+    const next = await prepare();
+    const race = await Promise.all([
+      call(next.id + '/post', 'post').send(cash(next.revision, '400')),
+      stock('adjustments', 'post').send({
+        productId,
+        requestId: randomUUID(),
+        revision: current.revision,
+        reason: 'Lost boxes',
+        quantity: '15',
+        kind: 'LOSS',
+      }),
+    ]);
+    expect(race.filter((r) => r.status === 409)).toHaveLength(1);
+    expect(race.filter((r) => r.status < 300)).toHaveLength(1);
+    await stock('counts', 'post')
+      .send({
+        productId,
+        requestId: randomUUID(),
+        revision: (await detail()).revision,
+        reason: 'Empty shelf',
+        countedQuantity: '0',
+      })
+      .expect(201);
+    expect(await detail()).toMatchObject({
+      value: '0.000000',
+      quantity: '0.000',
+      average: null,
+    });
+    await receive('3', '100');
+    const legacy = await prepare();
+    const env = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+      await stock('valuation').expect(200).expect({ enabled: false });
+      await call(legacy.id + '/post', 'post')
+        .send(cash(legacy.revision, '400'))
+        .expect(200);
+    } finally {
+      process.env.NODE_ENV = env;
+    }
+    await receive('2', '120');
+    const unknown = await detail();
+    expect(unknown.value).toBeNull();
+    const opening = {
+      productId,
+      requestId: randomUUID(),
+      revision: unknown.revision,
+      totalValue: '340',
+      reason: 'Opening count',
+      evidence: 'Verified supplier records',
+    };
+    await stock('opening-valuations', 'post').send(opening).expect(201);
+    expect(await detail()).toMatchObject({
+      value: '340.000000',
+      quantity: '3.000',
+      average: '113.333333',
+    });
+    await stock('opening-valuations', 'post')
+      .send({
+        ...opening,
+        requestId: randomUUID(),
+        revision: (await detail()).revision,
+      })
+      .expect(409);
+    await stock('valuation?q=VALUE')
+      .expect(200)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({
+          enabled: true,
+          items: [{ id: productId, value: '340.000000' }],
+        }),
+      );
+  });
+  function commissions(
+    path: string,
+    method: 'get' | 'post' = 'get',
+    csrf = true,
+  ) {
+    const req = request(app.getHttpServer())
+      [method]('/api/v1/' + path)
+      .set('Origin', origin)
+      .set('Cookie', 'salon_session=' + token);
+    return csrf ? req.set('X-CSRF-Token', csrfTokenFor(token)) : req;
+  }
+  async function publish(
+    target: string,
+    rate: string,
+    method = 'PERCENT',
+    channel = 'SERVICE',
+  ) {
+    const db = prisma.client;
+    const effectiveDate = salonClock().date.toISOString().slice(0, 10);
+    const payload = {
+      target,
+      channel,
+      rate,
+      method,
+      effectiveDate,
+      requestId: randomUUID(),
+      version: await db.commissionRule.count(),
+    };
+    await commissions('commissions/rules', 'post').send(payload).expect(201);
+    return payload;
+  }
+  it('protects commission configuration, versions rules, and snapshots each staff decision once', async () => {
+    const db = prisma.client;
+    const path = 'commissions/rules';
+    for (role of ['MANAGER', 'RECEPTIONIST', 'STYLIST']) {
+      await commissions(path).expect(403);
+      await commissions(path, 'post').send({}).expect(403);
+      await commissions('commissions/report').expect(403);
+    }
+    role = 'OWNER';
+    await commissions('me/commissions').expect(403);
+    await commissions(path, 'post', false).send({}).expect(403);
+    const sample = {
+      target: 'DEFAULT',
+      rate: '10',
+      channel: 'SERVICE',
+      method: 'PERCENT',
+      effectiveDate: '2099-01-01',
+      requestId: randomUUID(),
+      version: 0,
+    };
+    for (const fields of [
+      { rate: '101' },
+      { rate: '4.001', method: 'FIXED' },
+      { effectiveDate: '2020-01-01' },
+      { target: 'STAFF:' + randomUUID() },
+      { basis: '100' },
+    ])
+      await commissions(path, 'post')
+        .send({ ...sample, ...fields })
+        .expect(400);
+    await commissions(path, 'post').send(sample).expect(201);
+    await commissions(path, 'post').send(sample).expect(201);
+    await commissions(path, 'post')
+      .send({ ...sample, requestId: randomUUID(), version: 1 })
+      .expect(409);
+    const checkout = app.get(CheckoutService);
+    async function earn(expected: string, decision = 'APPLIED') {
+      const { id, line, revision } = await create();
+      const payload = cash(revision, '200');
+      await call(id + '/post', 'post')
+        .send(payload)
+        .expect(200);
+      await call(id + '/post', 'post')
+        .send(payload)
+        .expect(200);
+      const entry = await db.commissionEntry.findUniqueOrThrow({
+        where: { lineId: line.requestId },
+      });
+      expect(entry.amount.toFixed(2)).toBe(expected);
+      expect(entry.decision).toBe(decision);
+      return entry;
+    }
+    await earn('0.00', 'NO_RULE');
+    await publish('DEFAULT', '5');
+    await earn('10.00');
+    const grade = await db.staffGrade.create({ data: { name: 'Senior' } });
+    await db.staff.update({
+      where: { id: staff },
+      data: { gradeId: grade.id },
+    });
+    await publish('GRADE:' + grade.id, '10');
+    await earn('20.00');
+    const cut = await db.service.findUniqueOrThrow({ where: { id: service } });
+    await publish('CATEGORY:' + cut.categoryId, '12');
+    await earn('24.00');
+    await publish('ITEM:' + service, '15', 'FIXED');
+    const old = await earn('30.00');
+    await publish('STAFF:' + staff, '0');
+    await earn('0.00');
+    await publish('STAFF:' + staff, '0', 'DISABLED');
+    await earn('30.00');
+    await publish('STAFF:' + staff, '10');
+    await expect(
+      db.commissionEntry.update({ where: { id: old.id }, data: { amount: 0 } }),
+    ).rejects.toThrow();
+    await expect(
+      db.commissionRule.delete({ where: { id: old.ruleId! } }),
+    ).rejects.toThrow();
+    const stylist = await db.user.create({
+      data: {
+        email: 'own@example.test',
+        passwordHash: 'fixture',
+        role: 'STYLIST',
+      },
+    });
+    const second = await db.staff.create({
+      data: { displayName: 'Second', employeeCode: 'SEC', userId: stylist.id },
+    });
+    const { id, line, revision, item, bill } = await create();
+    await checkout.addLine(
+      id,
+      {
+        ...line,
+        requestId: randomUUID(),
+        revision,
+        staffId: second.id,
+        quantity: '1',
+      },
+      { id: owner, role: 'OWNER', email: 'owner@example.test' },
+    );
+    await call(item + '/discount')
+      .send({ ...offer, revision: (await checkout.get(id)).revision })
+      .expect(200);
+    await call(bill)
+      .send({ ...offer, revision: (await checkout.get(id)).revision })
+      .expect(200);
+    const payload = cash((await checkout.get(id)).revision, '252');
+    await db.$executeRaw`ALTER TABLE audit_events ADD CONSTRAINT reject_earning CHECK(action <> 'commission.posted') NOT VALID`;
+    try {
+      await call(id + '/post', 'post')
+        .send(payload)
+        .expect(503);
+    } finally {
+      await db.$executeRaw`ALTER TABLE audit_events DROP CONSTRAINT reject_earning`;
+    }
+    expect(
+      await db.commissionEntry.count({ where: { line: { saleId: id } } }),
+    ).toBe(0);
+    expect((await checkout.get(id)).status).toBe('DRAFT');
+    await call(id + '/post', 'post')
+      .send(payload)
+      .expect(200);
+    const report = await commissions(
+      'commissions/report?staffId=' + second.id,
+    ).expect(200);
+    expect(report.body).toMatchObject({
+      earnings: { net: '15.00' },
+      items: [{ item: 'Cut', staffName: 'Second', amount: '15.00' }],
+    });
+    const entry = await db.commissionEntry.findUniqueOrThrow({
+      where: { lineId: line.requestId },
+    });
+    expect(entry.amount.toFixed(2)).toBe('16.20');
+    expect(JSON.stringify(await checkout.receipt(id))).not.toMatch(
+      /commission|gradeId|ruleId/,
+    );
+    role = 'STYLIST';
+    try {
+      await commissions('me/commissions').expect(403);
+      sessionUser = stylist.id;
+      await commissions('me/commissions?staffId=' + staff).expect(400);
+      const own = await commissions('me/commissions')
+        .expect(200)
+        .expect('Cache-Control', 'no-store');
+      expect(own.body).toMatchObject({
+        earnings: { service: '15.00', net: '15.00' },
+      });
+      expect(own.text).not.toMatch(
+        /grade|staff|receipt|basis|rule|items|Second/i,
+      );
+    } finally {
+      role = 'OWNER';
+      sessionUser = owner;
+    }
+  });
+  it('reverses retail commission by cumulative quantity with final-cent reconciliation', async () => {
+    const db = prisma.client;
+    const product = await db.product.create({
+      data: { sku: 'COM', name: 'Lotion', unit: 'box', sellingPrice: '10' },
+    });
+    const detail = await app.get(ValuationService).detail(product.id);
+    await stock('adjustments', 'post')
+      .send({
+        productId: product.id,
+        revision: detail.revision,
+        requestId: randomUUID(),
+        kind: 'GAIN',
+        quantity: '4',
+        unitCost: '1',
+        reason: 'Opening stock',
+      })
+      .expect(201);
+    await publish('DEFAULT', '3.3333', 'PERCENT', 'RETAIL');
+    const checkout = app.get(CheckoutService);
+    const sale = await checkout.create(randomUUID(), owner);
+    const id = sale.id,
+      lineId = randomUUID();
+    const line = {
+      kind: 'product' as const,
+      requestId: lineId,
+      itemId: product.id,
+      revision: sale.revision,
+      quantity: '3',
+      unitPrice: null,
+      staffId: staff,
+    };
+    const actor = {
+      id: owner,
+      role: 'OWNER' as const,
+      email: 'owner@example.test',
+    };
+    const first = await checkout.addLine(id, line, actor);
+    const final = await checkout.addLine(
+      id,
+      {
+        ...line,
+        requestId: randomUUID(),
+        revision: first.revision,
+        quantity: '1',
+        staffId: null,
+      },
+      actor,
+    );
+    await call(id + '/post', 'post')
+      .send(cash(final.revision, '40'))
+      .expect(200);
+    const entry = await db.commissionEntry.findUniqueOrThrow({
+      where: { lineId },
+    });
+    expect(entry.amount.toFixed(2)).toBe('1.00');
+    expect(
+      await db.commissionEntry.count({
+        where: { line: { saleId: id }, decision: 'UNASSIGNED' },
+      }),
+    ).toBe(1);
+    await publish('DEFAULT', '9', 'FIXED', 'RETAIL');
+    const { id: paymentId } = await db.payment.findFirstOrThrow({
+      where: { saleId: id },
+    });
+    const selection = {
+      kind: 'REFUND',
+      lines: [{ lineId, quantity: '1', disposition: 'DAMAGED' }],
+    };
+    const path = id + '/reversals';
+    for (const expected of ['-0.33', '-0.34', '-0.33']) {
+      const response = await call(path + '/preview', 'post')
+        .send(selection)
+        .expect(200);
+      const { preview } = response.body as { preview: { revision: string } };
+      const payload = {
+        ...selection,
+        revision: preview.revision,
+        requestId: randomUUID(),
+        reason: 'Returned lotion',
+        confirmed: true,
+        payments: [{ paymentId, amount: '10' }],
+      };
+      const posted = await call(path, 'post').send(payload).expect(201);
+      await call(path, 'post').send(payload).expect(201);
+      const correction = await db.commissionEntry.findFirstOrThrow({
+        where: {
+          reversalLine: { reversalId: (posted.body as { id: string }).id },
+        },
+      });
+      expect(correction.amount.toFixed(2)).toBe(expected);
+      expect(correction.originalId).toBe(entry.id);
+    }
+    expect(
+      await db.commissionEntry.count({ where: { originalId: entry.id } }),
+    ).toBe(3);
+  });
   it('versions owner policies, taxes discounted net, and reprints immutable totals', async () => {
+    role = 'OWNER';
+    await publish('STAFF:' + staff, '10');
     const db = prisma.client,
       checkout = app.get(CheckoutService);
     const { id, bill, revision } = await create();
@@ -1074,6 +1666,19 @@ describe('Discounted draft transactions', () => {
     await admin('post')
       .send({ ...config, version: 1 })
       .expect(201);
+    const overview = () => db.$transaction((tx) => dashboard(tx, period({})));
+    const baseline = await overview();
+    async function verifyOverview(net: string, tax: string, earned: string) {
+      const current = await overview();
+      const change = (after: string, before: string) =>
+        new Prisma.Decimal(after).minus(before).toFixed(2);
+      expect(change(current.sales.net, baseline.sales.net)).toBe(net);
+      expect(change(current.sales.tax, baseline.sales.tax)).toBe(tax);
+      expect(change(current.sales.discounts, baseline.sales.discounts)).toBe(
+        '20.00',
+      );
+      expect(change(current.commission, baseline.commission)).toBe(earned);
+    }
     const draft = await checkout.get(id);
     expect(draft.payable).toBe('202.50');
     const payload = cash(draft.revision, '202.50');
@@ -1094,6 +1699,7 @@ describe('Discounted draft transactions', () => {
     await call(id + '/post', 'post')
       .send(post)
       .expect(200);
+    await verifyOverview('180.00', '22.50', '18.00');
     const receipt = await checkout.receipt(id);
     expect(receipt).toMatchObject({
       subtotal: '200.00',
@@ -1168,6 +1774,18 @@ describe('Discounted draft transactions', () => {
       total: '200.00',
       tax: { amount: '22.22', excluding: '177.78' },
     });
+    const earned = await db.commissionEntry.findUniqueOrThrow({
+      where: { lineId: draft.lines[0].id },
+      include: { corrections: true },
+    });
+    expect(earned.amount.toFixed(2)).toBe('18.00');
+    expect(earned.corrections[0].amount.toFixed(2)).toBe('-18.00');
+    await verifyOverview('177.78', '22.22', '17.78');
+    const inclusiveEntry = await db.commissionEntry.findUniqueOrThrow({
+      where: { lineId: included.lines[0].id },
+    });
+    expect(inclusiveEntry.basis.toFixed(2)).toBe('177.78');
+    expect(inclusiveEntry.amount.toFixed(2)).toBe('17.78');
     expect(await checkout.receipt(id)).toEqual(receipt);
     await call(id + '/post', 'post')
       .send(post)

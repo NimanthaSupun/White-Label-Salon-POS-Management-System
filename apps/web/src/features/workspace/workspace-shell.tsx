@@ -16,6 +16,8 @@ export function WorkspaceShell({
   children: ReactNode;
   section:
     | "overview"
+    | "finance"
+    | "commissions"
     | "settings"
     | "staff"
     | "customers"
@@ -74,6 +76,25 @@ export function WorkspaceShell({
               aria-current={section === "availability" ? "page" : undefined}
             >
               Availability
+            </Link>
+          )}
+          {capabilities.includes("finance:manage") && (
+            <Link
+              href="/workspace/finance"
+              aria-current={section === "finance" ? "page" : undefined}
+            >
+              Finance
+            </Link>
+          )}
+          {(capabilities.includes("commissions:manage") ||
+            capabilities.includes("commissions:own")) && (
+            <Link
+              href="/workspace/commissions"
+              aria-current={section === "commissions" ? "page" : undefined}
+            >
+              {capabilities.includes("commissions:manage")
+                ? "Commissions"
+                : "My earnings"}
             </Link>
           )}
           {capabilities.includes("staff:manage") && (
@@ -181,6 +202,8 @@ export function WorkspaceUnavailable({
   path:
     | "/workspace"
     | "/workspace/settings"
+    | "/workspace/finance"
+    | "/workspace/commissions"
     | "/workspace/settings/hours"
     | "/workspace/settings/tax"
     | "/workspace/appointments"
@@ -198,6 +221,7 @@ export function WorkspaceUnavailable({
     | "/workspace/receiving"
     | `/workspace/receiving/${string}`
     | "/workspace/stock"
+    | "/workspace/stock/valuation"
     | "/workspace/stock/low-stock"
     | "/workspace/checkout"
     | `/workspace/checkout/${string}`;

@@ -1,3 +1,5 @@
+import { FinanceModule } from './modules/finance/finance.module';
+import { CommissionsModule } from './modules/commissions/commissions.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
@@ -34,6 +36,8 @@ import { RedisModule } from './redis/redis.module';
     SuppliersModule,
     InventoryModule,
     CheckoutModule,
+    CommissionsModule,
+    FinanceModule,
   ],
   controllers: [AppController, DatabaseHealthController],
   providers: [AppService],

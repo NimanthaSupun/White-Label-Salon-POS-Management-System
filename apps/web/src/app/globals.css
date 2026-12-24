@@ -32,3 +32,31 @@ body {
   color: var(--foreground);
   font-family: var(--salon-font);
 }
+
+.connection-warning {
+  position: sticky;
+  top: 0;
+  z-index: 10000;
+  padding: 12px 18px;
+  background: var(--salon-wine);
+  color: white;
+  font: 600 1rem/1.45 var(--salon-font);
+  text-align: center;
+}
+.install-guide {
+  margin-top: 24px;
+  line-height: 1.55;
+}
+.install-guide summary {
+  cursor: pointer;
+  padding-block: 12px;
+  font-weight: 600;
+}
+.install-guide p {
+  margin-block: 10px;
+}
+@media (display-mode: standalone) {
+  .install-guide {
+    display: none;
+  }
+}

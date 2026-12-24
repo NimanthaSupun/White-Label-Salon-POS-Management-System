@@ -45,7 +45,10 @@ export default async function LowStock({
           reorder level.
         </p>
       </div>
-      <StockViews current="low-stock" />
+      <StockViews
+        owner={access.session.capabilities.includes("inventory:valuation")}
+        current="low-stock"
+      />
       <section
         className="workspace-panel inventory-panel workspace-editor"
         aria-label="Low-stock products"
@@ -97,6 +100,16 @@ export default async function LowStock({
                     >
                       View history
                     </Link>
+                    {access.session.capabilities.includes(
+                      "inventory:valuation",
+                    ) && (
+                      <Link
+                        className="catalog-link"
+                        href={`/workspace/stock/valuation?productId=${product.id}`}
+                      >
+                        Count or adjust
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
