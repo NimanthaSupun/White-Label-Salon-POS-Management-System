@@ -1,3 +1,6 @@
+import { PayrollController } from './payroll.controller';
+import { StaffDebtsController } from './staff-debts.controller';
+import { AttendanceController } from './attendance.controller';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../database/prisma.module';
 import { StaffController } from './staff.controller';
@@ -8,7 +11,12 @@ import { StaffService } from './staff.service';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [StaffController],
+  controllers: [
+    PayrollController,
+    StaffController,
+    AttendanceController,
+    StaffDebtsController,
+  ],
   providers: [
     StaffService,
     StaffAccountService,

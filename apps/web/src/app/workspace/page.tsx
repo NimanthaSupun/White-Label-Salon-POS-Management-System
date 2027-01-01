@@ -1,3 +1,4 @@
+import { ShoppingBag, CalendarPlus, CalendarDays } from "lucide-react";
 import { Suspense } from "react";
 import { Dashboard } from "./dashboard";
 import type { Metadata } from "next";
@@ -41,13 +42,32 @@ export default async function Workspace({
       role={session.role}
       capabilities={session.capabilities}
     >
-      <div className="workspace-heading">
-        <h1>Overview</h1>
-        <p>
-          {canManageStaff
-            ? "Manage your team, customers, and salon settings."
-            : "You’re signed in to the staff workspace."}
-        </p>
+      <div className="workspace-heading overview-welcome">
+        <div>
+          <span className="workspace-kicker">Salon workspace</span>
+          <h1>Overview</h1>
+        </div>
+        <div className="overview-actions">
+          {session.capabilities.includes("appointments:create") ? (
+            <Link href="/workspace/appointments/availability">
+              <CalendarPlus size={17} />
+              Book appointment
+            </Link>
+          ) : (
+            (canReadCalendar || canReadOwnCalendar) && (
+              <Link href="/workspace/appointments">
+                <CalendarDays size={17} />
+                My calendar
+              </Link>
+            )
+          )}
+          {session.capabilities.includes("checkout:draft") && (
+            <Link href="/workspace/checkout">
+              <ShoppingBag size={17} />
+              Checkout
+            </Link>
+          )}
+        </div>
       </div>
       {(session.capabilities.includes("finance:manage") ||
         session.capabilities.includes("commissions:own")) && (
@@ -108,6 +128,7 @@ export default async function Workspace({
           Your role does not have access to checkout.
         </p>
       )}
+      <h2 className="workspace-directory-title">Quick access</h2>
       <div className="workspace-links">
         {session.capabilities.includes("checkout:draft") && (
           <Link href="/workspace/checkout" className="workspace-settings-link">

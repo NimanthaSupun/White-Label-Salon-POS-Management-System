@@ -1,3 +1,5 @@
+import { MessagingController } from '../messaging/messaging.controller';
+import { BookingDispatcher } from '../messaging/dispatch';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../database/prisma.module';
 import { AppointmentAvailabilityController } from './appointment-availability.controller';
@@ -13,12 +15,14 @@ import { AppointmentRescheduleService } from './appointment-reschedule.service';
 @Module({
   imports: [PrismaModule],
   controllers: [
+    MessagingController,
     AppointmentAvailabilityController,
     AppointmentBookingController,
     AppointmentCalendarController,
     AppointmentRescheduleController,
   ],
   providers: [
+    BookingDispatcher,
     AppointmentAvailabilityService,
     AppointmentBookingService,
     AppointmentCalendarService,

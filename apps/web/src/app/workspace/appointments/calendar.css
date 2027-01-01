@@ -129,3 +129,143 @@
   padding-block-start: 12px;
   border-top: 1px solid var(--workspace-rule);
 }
+.calendar-switch {
+  display: flex;
+  background: #eee8e6;
+  padding: 4px;
+  border-radius: 12px;
+  width: fit-content;
+  margin-bottom: 14px;
+}
+.calendar-switch a {
+  padding: 11px 17px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  border-radius: 9px;
+}
+.calendar-switch [aria-current] {
+  background: white;
+  color: var(--workspace-accent);
+  box-shadow: 0 2px 6px #30102214;
+}
+.stylist-grid,
+.move-board {
+  min-width: 0;
+  max-width: 100%;
+}
+.stylist-grid > p,
+.move-strip p,
+.move-dialog p {
+  margin: 14px 0;
+  font-size: 0.9rem;
+  color: #60555a;
+}
+.grid-scroll {
+  overflow: auto;
+  max-height: 62vh;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 14px;
+}
+.day-grid {
+  border-spacing: 0;
+  width: 100%;
+  font-size: 0.86rem;
+  text-align: left;
+}
+.day-grid th,
+.day-grid td {
+  border-bottom: 1px solid var(--workspace-rule);
+  padding: 6px;
+  border-right: 1px solid var(--workspace-rule);
+}
+.day-grid th {
+  padding: 13px;
+  background: #f9f6f5;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  font-variant-numeric: tabular-nums;
+}
+.day-grid thead th {
+  left: auto;
+  top: 0;
+  background: #f0e8e7;
+  color: #492328;
+  min-width: 165px;
+  max-width: 240px;
+  overflow-wrap: anywhere;
+  z-index: 2;
+}
+.day-grid thead th:first-child {
+  left: 0;
+  min-width: 0;
+  width: 65px;
+  z-index: 3;
+}
+.day-grid td {
+  vertical-align: top;
+  min-width: 165px;
+  max-width: 260px;
+  overflow-wrap: anywhere;
+}
+.grid-booking {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border-radius: 9px;
+  background: #f7e8e9;
+  border-left: 3px solid var(--workspace-accent);
+}
+.grid-booking a {
+  font-weight: 650;
+}
+.grid-booking[data-status="CANCELLED"] {
+  background: #eee;
+  border-color: #999;
+}
+.grid-booking[data-status="IN_SERVICE"] {
+  background: #fff2cf;
+  border-color: #b78118;
+}
+.grid-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #eef8f3;
+  color: #215d49;
+  border: 1px dashed #a3ccbd;
+  border-radius: 9px;
+  min-height: 44px;
+  width: 100%;
+  font-weight: 600;
+  cursor: pointer;
+}
+.grid-slot:is(:hover, :focus-visible) {
+  background: #cfeee2;
+  border-color: #215d49;
+}
+.move-handle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--workspace-accent);
+  color: white;
+  border-radius: 10px;
+  padding: 12px;
+  cursor: grab;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.move-dialog {
+  margin: auto;
+  width: min(400px, 92vw);
+  border-radius: 16px;
+  padding: 24px;
+}
+.move-dialog::backdrop {
+  background: #240a1680;
+}
+.move-dialog h2 {
+  font-weight: 700;
+  font-size: 1.2rem;
+}

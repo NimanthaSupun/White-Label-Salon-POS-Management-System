@@ -15,6 +15,7 @@ import { authenticatedSession, type AuthRequest } from '../../auth/auth.guard';
 import { GoodsReceiptsService } from './goods-receipts.service';
 import {
   inventoryId,
+  parseBatchList,
   parseLine,
   parseLowStockList,
   parseMovementList,
@@ -117,6 +118,11 @@ export class InventoryController {
     return this.stock.movements(parseMovementList(query));
   }
 
+  @Get('stock/batches')
+  @Header('Cache-Control', 'no-store')
+  batches(@Query() query: Record<string, unknown>) {
+    return this.stock.batches(parseBatchList(query));
+  }
   @Get('stock/low-stock')
   @Header('Cache-Control', 'no-store')
   lowStock(@Query() query: Record<string, unknown>) {

@@ -30,7 +30,14 @@ export function period(input: Record<string, unknown>) {
     from,
     to,
     page,
-    method: rest.method === undefined ? undefined : method(rest.method),
+    method:
+      rest.method === undefined
+        ? undefined
+        : rest.method === 'ADVANCE' ||
+            rest.method === 'VOUCHER' ||
+            rest.method === 'POINTS'
+          ? rest.method
+          : method(rest.method),
     start: salonInstant(from, 0),
     end: salonInstant(to, 1440),
   };
@@ -43,8 +50,25 @@ type Event = {
   kind: string;
   at: Date;
   amount: Prisma.Decimal;
+  matched?: Prisma.Decimal;
+  tax?: Prisma.Decimal;
+  taxMode?: string;
 };
-async function details(tx: Tx, { start, end, method, page }: Period) {
+export async function details(
+  tx: Tx,
+  { start, end, method, page }: Period,
+  report = false,
+  limit = 20,
+) {
+  const salePart = report
+    ? Prisma.sql`,${method ? Prisma.sql`(SELECT sum(p.amount) FROM payments p WHERE p.sale_id=s.id AND p.method::text=${method})` : Prisma.sql`s.total`} matched,coalesce(t.mode::text,'NONE') "taxMode",s.tax_amount tax`
+    : Prisma.empty;
+  const reversalPart = report
+    ? Prisma.sql`,${method ? Prisma.sql`(SELECT -sum(rp.amount) FROM reversal_payments rp JOIN payments p ON p.id=rp.payment_id WHERE rp.reversal_id=r.id AND p.method::text=${method})` : Prisma.sql`-r.total`},coalesce(t.mode::text,'NONE'),(SELECT -sum(rl.tax) FROM reversal_lines rl WHERE rl.reversal_id=r.id)`
+    : Prisma.empty;
+  const policy = report
+    ? Prisma.sql`LEFT JOIN tax_policies t ON t.id=s.tax_policy_id`
+    : Prisma.empty;
   const salesFilter = method
     ? Prisma.sql`AND EXISTS(SELECT FROM payments p WHERE p.sale_id=s.id AND p.method::text=${method})`
     : Prisma.empty;
@@ -52,17 +76,20 @@ async function details(tx: Tx, { start, end, method, page }: Period) {
     ? Prisma.sql`AND EXISTS(SELECT FROM reversal_payments rp JOIN payments p ON p.id=rp.payment_id WHERE rp.reversal_id=r.id AND p.method::text=${method})`
     : Prisma.empty;
   const rows = await tx.$queryRaw<Event[]>`
- SELECT s.id "saleId",NULL::uuid "reversalId",s.receipt_number receipt,'SALE' kind,s.posted_at at,s.total amount
- FROM sales s WHERE s.posted_at>=${start} AND s.posted_at<${end} ${salesFilter}
+ SELECT s.id "saleId",NULL::uuid "reversalId",s.receipt_number receipt,'SALE' kind,s.posted_at at,s.total amount ${salePart}
+ FROM sales s ${policy} WHERE s.posted_at>=${start} AND s.posted_at<${end} ${salesFilter}
  UNION ALL
- SELECT r.sale_id,r.id,s.receipt_number,r.kind,r.created_at,-r.total
- FROM sale_reversals r JOIN sales s ON s.id=r.sale_id WHERE r.created_at>=${start} AND r.created_at<${end} ${returnsFilter}
- ORDER BY at DESC,"saleId","reversalId" LIMIT 21 OFFSET ${(page - 1) * 20}`;
+ SELECT r.sale_id,r.id,s.receipt_number,r.kind,r.created_at,-r.total ${reversalPart}
+ FROM sale_reversals r JOIN sales s ON s.id=r.sale_id ${policy} WHERE r.created_at>=${start} AND r.created_at<${end} ${returnsFilter}
+ ORDER BY at DESC,${report ? Prisma.sql`kind,` : Prisma.empty}"saleId","reversalId" LIMIT ${limit + 1} OFFSET ${(page - 1) * limit}`;
   return {
     page,
-    hasNext: rows.length > 20,
-    items: rows.slice(0, 20).map((row) => ({
+    hasNext: rows.length > limit,
+    items: rows.slice(0, limit).map((row) => ({
       ...row,
+      ...(report
+        ? { matched: row.matched?.toFixed(2), tax: row.tax?.toFixed(2) }
+        : {}),
       receipt: saleNumber(row.receipt),
       amount: row.amount.toFixed(2),
     })),
@@ -86,8 +113,8 @@ async function leaders(tx: Tx, { start, end }: Period) {
 }
 async function stockAlerts(tx: Tx) {
   const [row] = await tx.$queryRaw<{ count: number }[]>`
- WITH balances AS (SELECT m.product_id,sum(m.quantity_delta) quantity FROM stock_movements m
- JOIN stock_locations l ON l.id=m.location_id AND l.kind='RETAIL' GROUP BY m.product_id)
+ WITH balances AS (SELECT m.product_id,sum(m.quantity) quantity FROM lot_balances m
+ JOIN stock_locations l ON l.id=m.location_id AND l.kind='RETAIL' WHERE m.expires_on IS NULL OR m.expires_on>=${salonClock().date}::date GROUP BY m.product_id)
  SELECT count(*)::int count FROM products p LEFT JOIN balances b ON b.product_id=p.id
  WHERE p.active AND coalesce(b.quantity,0)<=p.reorder_level`;
   return row.count;
@@ -95,29 +122,22 @@ async function stockAlerts(tx: Tx) {
 export async function dashboard(tx: Tx, range: Period) {
   const { from, to, start, end } = range;
   const interval = { gte: start, lt: end };
-  const sales = await tx.sale.aggregate({
-    where: { status: 'POSTED', postedAt: interval },
-    _count: true,
-    _sum: {
-      grossSubtotal: true,
-      totalDiscount: true,
-      total: true,
-      taxAmount: true,
-    },
-  });
-  const returns = await tx.reversalLine.aggregate({
-    where: { reversal: { createdAt: interval } },
-    _sum: { amount: true, tax: true },
-  });
-  const zero = new Prisma.Decimal(0);
-  const tax = (sales._sum.taxAmount ?? zero).minus(returns._sum.tax ?? zero);
-  const net = (sales._sum.total ?? zero)
-    .minus(returns._sum.amount ?? zero)
-    .minus(tax);
+  const now = new Date();
+  const sales = await salesSummary(tx, interval);
   const visits = await tx.appointment.groupBy({
     by: ['status'],
     where: { services: { some: { startsAt: interval } } },
     _count: true,
+  });
+  // A later service in a visit that already started is not a new booking.
+  const upcomingVisits = await tx.appointment.count({
+    where: {
+      status: 'BOOKED',
+      services: {
+        some: { startsAt: interval },
+        none: { startsAt: { lte: now } },
+      },
+    },
   });
   const commission = await tx.commissionEntry.aggregate({
     where: { occurredAt: interval },
@@ -128,14 +148,10 @@ export async function dashboard(tx: Tx, range: Period) {
     to: day(to),
     today: day(salonClock().date),
     timezone: scheduleTimezone,
-    sales: {
-      count: sales._count,
-      gross: (sales._sum.grossSubtotal ?? zero).toFixed(2),
-      discounts: (sales._sum.totalDiscount ?? zero).toFixed(2),
-      tax: tax.toFixed(2),
-      net: net.toFixed(2),
-    },
-    commission: (commission._sum.amount ?? zero).toFixed(2),
+    sales,
+    commission: commission._sum.amount?.toFixed(2) ?? '0.00',
+    totalVisits: visits.reduce((sum, row) => sum + row._count, 0),
+    upcomingVisits,
     visits: Object.fromEntries(visits.map((v) => [v.status, v._count])),
     totals: await movementTotals(tx, from, to, start, end),
     leaders: await leaders(tx, range),
@@ -159,6 +175,13 @@ export async function personal(tx: Tx, userId: string) {
     },
     _count: true,
   });
+  const completedServices = await tx.appointmentService.count({
+    where: {
+      staffId: staff.id,
+      startsAt: interval,
+      appointment: { status: 'COMPLETED' },
+    },
+  });
   const appointments = await tx.appointment.count({
     where: {
       status: { not: 'CANCELLED' },
@@ -173,6 +196,36 @@ export async function personal(tx: Tx, userId: string) {
     date: day(from),
     appointments,
     services: rows._count,
+    completedServices,
     commission: earnings._sum.amount?.toFixed(2) ?? '0.00',
+  };
+}
+
+export async function salesSummary(tx: Tx, interval: { gte: Date; lt: Date }) {
+  const sales = await tx.sale.aggregate({
+    where: { status: 'POSTED', postedAt: interval },
+    _count: true,
+    _sum: {
+      grossSubtotal: true,
+      totalDiscount: true,
+      total: true,
+      taxAmount: true,
+    },
+  });
+  const returns = await tx.reversalLine.aggregate({
+    where: { reversal: { createdAt: interval } },
+    _sum: { amount: true, tax: true },
+  });
+  const zero = new Prisma.Decimal(0);
+  const tax = (sales._sum.taxAmount ?? zero).minus(returns._sum.tax ?? zero);
+  const net = (sales._sum.total ?? zero)
+    .minus(returns._sum.amount ?? zero)
+    .minus(tax);
+  return {
+    count: sales._count,
+    gross: (sales._sum.grossSubtotal ?? zero).toFixed(2),
+    discounts: (sales._sum.totalDiscount ?? zero).toFixed(2),
+    tax: tax.toFixed(2),
+    net: net.toFixed(2),
   };
 }

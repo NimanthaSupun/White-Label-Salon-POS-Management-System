@@ -24,7 +24,12 @@ import {
 } from './session-token';
 
 export interface AuthRequest extends Request {
-  auth?: { id: string; user: AuthUser; csrfToken: string; expiresAt: Date };
+  auth?: {
+    id: string;
+    user: AuthUser & { expenseEntry?: boolean };
+    csrfToken: string;
+    expiresAt: Date;
+  };
 }
 
 export function authenticatedSession(request: AuthRequest) {
@@ -73,7 +78,10 @@ export class AuthGuard implements CanActivate {
       requiredCapabilityKey,
       target,
     );
-    if (!capability || !hasCapability(session.user.role, capability)) {
+    if (
+      !capability ||
+      !hasCapability(session.user.role, capability, session.user.expenseEntry)
+    ) {
       throw new ForbiddenException('Permission denied');
     }
 

@@ -1,3 +1,6 @@
+import { RewardsController } from './rewards';
+import { PackagesController } from './packages';
+import { AdvancesController } from './advances';
 import { ReversalController } from './reversal.controller';
 import { ReversalService } from './reversal.service';
 import { TaxController } from './tax.controller';
@@ -12,6 +15,9 @@ import { SalePostingService } from './sale-posting.service';
 @Module({
   imports: [PrismaModule],
   controllers: [
+    AdvancesController,
+    PackagesController,
+    RewardsController,
     TaxController,
     ReversalController,
     CheckoutController,

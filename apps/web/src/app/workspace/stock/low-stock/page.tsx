@@ -42,7 +42,7 @@ export default async function LowStock({
         <h1>Low stock</h1>
         <p>
           Active products appear when retail stock reaches or falls below their
-          reorder level.
+          reorder level. Expired batches are excluded.
         </p>
       </div>
       <StockViews

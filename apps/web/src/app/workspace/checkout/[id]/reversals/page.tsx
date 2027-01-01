@@ -47,6 +47,7 @@ type Review = {
   }[];
   payments: {
     paymentId: string;
+    packageCredit?: boolean;
     method: string;
     remaining: string;
     original: string;
@@ -119,7 +120,9 @@ export default async function Reversals({
       quote = ((await response.json()) as { preview: Quote }).preview;
   }
   const price = (v: string) => formatCatalogPrice(data.currency, v);
-  const tenders = data.payments.filter((p) => p.remaining !== "0.00");
+  const tenders = data.payments.filter(
+    (p) => p.remaining !== "0.00" && (full || !p.packageCredit),
+  );
   return (
     <WorkspaceShell section="checkout" {...access.session}>
       <Link className="catalog-link catalog-back" href={sale}>
@@ -179,7 +182,9 @@ export default async function Reversals({
               <h2>Total to reverse {price(quote.total)}</h2>
               <p>
                 Use the original payment methods. Leave unused methods blank.
-                This form records the correction only.
+                Voucher and point amounts return to their original balances.
+                Advance amounts go back to customer credit. This form records
+                the correction only.
               </p>
               {quote.total !== "0.00" &&
                 tenders.map((p) => (
@@ -202,7 +207,7 @@ export default async function Reversals({
                         }
                       />
                     </label>
-                    {p.method !== "CASH" && (
+                    {["CARD", "BANK_TRANSFER"].includes(p.method) && (
                       <label className="workspace-field">
                         Refund or cancellation reference if used
                         <input
@@ -220,8 +225,9 @@ export default async function Reversals({
                 <input required name="reason" minLength={3} maxLength={250} />
               </label>
               <label>
-                <input type="checkbox" required name="confirm" /> I confirm the
-                money was returned, payment cancelled or no payment was due.
+                <input type="checkbox" required name="confirm" /> I confirm any
+                external refunds or cancellations are complete. Advance amounts
+                will return to customer credit.
               </label>
               <button className="workspace-primary">
                 Record {full ? "void" : "refund"}

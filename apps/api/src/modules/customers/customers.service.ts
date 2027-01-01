@@ -9,10 +9,19 @@ import { PrismaService } from '../../database/prisma.service';
 import { saleNumber } from '../checkout/sale-amounts';
 import { Prisma } from '../../generated/prisma/client';
 import type {
+  parseCare,
   CustomerFields,
   parseCustomerQuery,
   parseHistoryQuery,
 } from './customer.dto';
+
+// Never expose database diagnostics containing private notes to the HTTP logger.
+function careFailure(error: unknown): never {
+  if (error instanceof HttpException) throw error;
+  throw new ServiceUnavailableException(
+    'Private customer record is unavailable',
+  );
+}
 
 const pageSize = 20;
 const summarySelect = {
@@ -277,6 +286,126 @@ export class CustomersService {
         'Could not save the customer profile',
       );
     }
+  }
+
+  async care(id: string, actor: string, page: number) {
+    return this.prisma.client
+      .$transaction(
+        async (tx) => {
+          const customer = await tx.customer.findUnique({
+            where: { id },
+            select: {
+              updatedAt: true,
+              archivedAt: true,
+              care: {
+                select: {
+                  birthDate: true,
+                  allergies: true,
+                  skinNotes: true,
+                  consentAt: true,
+                },
+              },
+            },
+          });
+          if (!customer) throw new NotFoundException();
+          const rows = await tx.appointmentService.findMany({
+            where: { appointment: { customerId: id, status: 'COMPLETED' } },
+            select: {
+              id: true,
+              serviceNameSnapshot: true,
+              startsAt: true,
+              staff: { select: { displayName: true } },
+              treatment: {
+                select: {
+                  formula: true,
+                  colourCode: true,
+                  notes: true,
+                  consentAt: true,
+                },
+              },
+            },
+            orderBy: [{ startsAt: 'desc' }, { id: 'desc' }],
+            skip: (page - 1) * 5,
+            take: 6,
+          });
+          await this.audit(tx, actor, 'customer.care.read', id);
+          return {
+            revision: customer.updatedAt.toISOString(),
+            archived: !!customer.archivedAt,
+            profile: customer.care,
+            items: rows.slice(0, 5),
+            page,
+            hasNext: rows.length > 5,
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      )
+      .catch(careFailure);
+  }
+
+  async saveCare(
+    id: string,
+    actor: string,
+    command: ReturnType<typeof parseCare>,
+  ) {
+    return this.prisma.client
+      .$transaction(async (tx) => {
+        const customer = await tx.customer.findUnique({
+          where: { id },
+          select: { updatedAt: true, archivedAt: true },
+        });
+        if (!customer) throw new NotFoundException();
+        const conflict = new ConflictException(
+          'Reload the customer before saving',
+        );
+        if (
+          customer.updatedAt.toISOString() !== command.revision ||
+          (customer.archivedAt && command.kind !== 'withdraw')
+        )
+          throw conflict;
+        const write = await tx.customer.updateMany({
+          where: { id, updatedAt: customer.updatedAt },
+          data: {
+            updatedAt: new Date(
+              Math.max(Date.now(), customer.updatedAt.getTime() + 1),
+            ),
+          },
+        });
+        if (!write.count) throw conflict;
+        const consentAt = new Date();
+        if (command.kind === 'withdraw') {
+          await tx.treatmentRecord.deleteMany({
+            where: { line: { appointment: { customerId: id } } },
+          });
+          await tx.customerCare.deleteMany({ where: { customerId: id } });
+        } else if (command.kind === 'profile') {
+          const data = { ...command.data, consentAt };
+          await tx.customerCare.upsert({
+            where: { customerId: id },
+            create: { customerId: id, ...data },
+            update: data,
+          });
+        } else {
+          const lineId = command.lineId;
+          const line = await tx.appointmentService.findFirst({
+            where: {
+              id: lineId,
+              appointment: { customerId: id, status: 'COMPLETED' },
+            },
+            select: { id: true },
+          });
+          if (!line) throw new NotFoundException();
+          const data = { ...command.data, consentAt };
+          await tx.treatmentRecord.upsert({
+            where: { lineId },
+            create: { lineId, ...data },
+            update: data,
+          });
+        }
+        await this.audit(tx, actor, 'customer.care.' + command.kind, id);
+        return { saved: true };
+      })
+      .catch(careFailure);
   }
 
   private audit(

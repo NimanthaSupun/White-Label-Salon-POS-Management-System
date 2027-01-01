@@ -66,11 +66,44 @@ export async function postSale(
     );
   }
 
+  const materials = Array.from(form.keys())
+    .filter((k) => k.startsWith("actual:") && field(form, k))
+    .map((k) => {
+      const [, lineId, ingredientId] = k.split(":");
+      return {
+        lineId,
+        ingredientId,
+        quantity: field(form, k),
+        reason: field(form, "reason:" + lineId + ":" + ingredientId),
+      };
+    });
+  if (materials.some((m) => !m.reason || m.reason.length < 3))
+    redirect(path + "?error=checkout_materials");
+  const [passId, lineId, kind] = field(form, "session").split(":");
+  const code = field(form, "voucherCode"),
+    amount = field(form, "voucherAmount");
+  if (
+    (code || amount) &&
+    (!/^[a-fA-F0-9]{32}$/.test(code) || !amountPattern.test(amount))
+  )
+    redirect(path + "?error=voucher_invalid");
   const response = fieldsValid
     ? await sessionApiRequest(`sales/${id}/post`, access.request, {
         method: "POST",
         csrfToken: access.session.csrfToken,
-        body: JSON.stringify({ requestId, revision, payments, taxPolicyId }),
+        body: JSON.stringify({
+          requestId,
+          revision,
+          payments,
+          voucher: code ? { code, amount } : undefined,
+          points: field(form, "points") || undefined,
+          redemption: passId
+            ? { passId, lineId, bonus: kind === "bonus" }
+            : undefined,
+          advance: field(form, "advance") || undefined,
+          taxPolicyId,
+          ...(materials.length ? { materials } : {}),
+        }),
       })
     : null;
   if (response?.status === 401) redirect("/login?reason=expired");
@@ -79,11 +112,13 @@ export async function postSale(
   const data = await response?.json().catch(() => null);
   const posted = response?.ok;
   const error =
-    !fieldsValid || response?.status === 400
-      ? "payment_fields"
-      : checkoutError(data?.code)
-        ? String(data.code)
-        : "payment_save";
+    response?.status === 400 && materials.length
+      ? "checkout_materials"
+      : !fieldsValid || response?.status === 400
+        ? "payment_fields"
+        : checkoutError(data?.code)
+          ? String(data.code)
+          : "payment_save";
   await writeWorkspaceState(
     paymentCookie,
     access.session.csrfToken,

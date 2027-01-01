@@ -1,0 +1,33 @@
+.profit-report,
+.profit-report section,
+.profit-scroll {
+  min-width: 0;
+  max-width: 100%;
+}
+.profit-scroll {
+  overflow-x: auto;
+}
+.profit-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 0.92rem;
+}
+.profit-scroll :is(td, th) {
+  padding: 12px 8px;
+  border-bottom: 1px solid #81948744;
+  white-space: nowrap;
+}
+.profit-scroll :is(td, th):first-child,
+.profit-scroll :is(td, th):nth-child(2):nth-last-child(6) {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.profit-scroll th {
+  background: #749b8f17;
+}
+.profit-scroll[aria-label="Operating result"] tr:last-child {
+  font-weight: 700;
+  background: #749b8f20;
+}

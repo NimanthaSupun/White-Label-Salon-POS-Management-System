@@ -83,16 +83,22 @@ export function PostedReceipt({ sale }: { sale: CheckoutDraft }) {
           aria-labelledby="receipt-payments"
         >
           <h2 id="receipt-payments">Payments</h2>
+          {sale.earnedPoints && <p>Points earned · {sale.earnedPoints}</p>}
           {sale.payments.length ? (
             <ul>
               {sale.payments.map((payment) => (
                 <li key={payment.method} className="checkout-line">
                   <div className="checkout-line-heading">
                     <strong>
-                      {
-                        tenders.find(({ method }) => method === payment.method)
-                          ?.label
-                      }
+                      {payment.method === "VOUCHER"
+                        ? "Gift voucher"
+                        : payment.method === "POINTS"
+                          ? "Loyalty points"
+                          : payment.method === "ADVANCE"
+                            ? "Advance applied"
+                            : tenders.find(
+                                ({ method }) => method === payment.method,
+                              )?.label}
                     </strong>
                     <strong>{format(payment.amount)}</strong>
                   </div>
@@ -102,11 +108,12 @@ export function PostedReceipt({ sale }: { sale: CheckoutDraft }) {
                       {format(payment.change)}
                     </p>
                   )}
-                  {payment.reference && (
-                    <p className="catalog-muted">
-                      Reference {payment.reference}
-                    </p>
-                  )}
+                  {["CARD", "BANK_TRANSFER"].includes(payment.method) &&
+                    payment.reference && (
+                      <p className="catalog-muted">
+                        Reference {payment.reference}
+                      </p>
+                    )}
                 </li>
               ))}
             </ul>

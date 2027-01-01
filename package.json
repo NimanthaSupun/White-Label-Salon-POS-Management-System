@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "pnpm --dir apps/api run test --runInBand && pnpm --dir apps/api run test:e2e --runInBand && node --test infrastructure/pilot/worker.test.mjs",
+    "check:pilot": "bash infrastructure/pilot/check.sh"
   },
   "keywords": [],
   "author": "",

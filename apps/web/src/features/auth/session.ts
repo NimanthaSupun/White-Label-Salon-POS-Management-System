@@ -53,10 +53,19 @@ export async function sessionApiRequest(
     | "auth/me"
     | "auth/logout"
     | "admin/settings"
+    | "admin/messages"
+    | `reports/profit?${string}`
+    | `reports/profit/export?${string}`
+    | `reports/sales?${string}`
+    | `reports/sales/export?${string}`
     | `dashboard?${string}`
     | "me/dashboard"
     | "expense-categories"
     | `expense-categories/${string}`
+    | "expense-entry"
+    | `expense-entry/${string}`
+    | "me/expenses"
+    | `me/expenses?${string}`
     | "expenses"
     | `expenses?${string}`
     | `expenses/${string}`
@@ -84,15 +93,23 @@ export async function sessionApiRequest(
     | "suppliers"
     | `suppliers?${string}`
     | `suppliers/${string}`
+    | "stock/transfers"
+    | "stock/waste"
+    | "stock/internal-adjustments"
+    | `stock/audit?${string}`
+    | "stock/internal-counts"
     | "stock/counts"
     | "stock/adjustments"
     | "stock/opening-valuations"
     | "goods-receipts"
     | `goods-receipts?${string}`
     | `goods-receipts/${string}`
+    | "stock/recipes"
+    | `stock/recipes?saleId=${string}`
     | `stock/valuation?${string}`
     | `stock/products/${string}/count`
     | `stock/movements?${string}`
+    | `stock/batches?${string}`
     | `stock/low-stock?${string}`
     | "sales"
     | `sales?${string}`
@@ -126,7 +143,7 @@ export async function sessionApiRequest(
       body,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(path.startsWith("reports/") ? 30000 : 5000),
     });
   } catch {
     return null;

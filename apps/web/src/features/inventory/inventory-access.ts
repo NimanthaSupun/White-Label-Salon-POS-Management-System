@@ -15,9 +15,13 @@ type InventoryApiPath =
   | "goods-receipts"
   | `goods-receipts?${string}`
   | `goods-receipts/${string}`
+  | `stock/audit?${string}`
+  | "stock/recipes"
+  | `stock/recipes?saleId=${string}`
   | `stock/valuation?${string}`
   | `stock/products/${string}/count`
   | `stock/movements?${string}`
+  | `stock/batches?${string}`
   | `stock/low-stock?${string}`;
 
 export async function inventoryAccess() {

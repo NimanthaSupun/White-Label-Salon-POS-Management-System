@@ -14,7 +14,8 @@ import {
 } from '../schedule-clock';
 import { parseBookingId } from './appointment-booking.dto';
 
-const pageSize = 30;
+const agendaSize = 30;
+const gridSize = 500;
 const staffSelect = { id: true, displayName: true } as const;
 
 export function parseCalendarQuery(
@@ -24,8 +25,10 @@ export function parseCalendarQuery(
   const { date, page = '1', staffId } = query;
   if (
     Object.keys(query).some(
-      (key) => !['date', 'page', ...(own ? [] : ['staffId'])].includes(key),
+      (key) =>
+        !['date', 'page', ...(own ? [] : ['staffId', 'view'])].includes(key),
     ) ||
+    (query.view !== undefined && query.view !== 'grid') ||
     typeof page !== 'string' ||
     !/^[1-9]\d{0,5}$/.test(page)
   )
@@ -37,6 +40,7 @@ export function parseCalendarQuery(
   return {
     day,
     page: Number(page),
+    ...(query.view === 'grid' && { grid: true }),
     staffId:
       staffId === undefined || staffId === ''
         ? undefined
@@ -49,9 +53,10 @@ export class AppointmentCalendarService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(
-    { day, page, staffId }: ReturnType<typeof parseCalendarQuery>,
+    { day, page, staffId, grid }: ReturnType<typeof parseCalendarQuery>,
     ownUserId?: string,
   ) {
+    const pageSize = grid && !ownUserId ? gridSize : agendaSize;
     const startsAt = { gte: salonInstant(day, 0), lt: salonInstant(day, 1440) };
     try {
       return await this.prisma.client.$transaction(

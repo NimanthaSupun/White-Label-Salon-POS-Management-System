@@ -23,7 +23,7 @@ import "./valuation.css";
 
 const path = "/workspace/stock/valuation";
 export const instant = false;
-export const metadata = { title: "Retail valuation and counts | Salon POS" };
+export const metadata = { title: "Stock valuation and transfers | Salon POS" };
 type Product = {
   id: string;
   name: string;
@@ -34,10 +34,18 @@ type Product = {
   value: string | null;
   average: string | null;
   revision: string;
+  internal: {
+    revision: string;
+    unit: string | null;
+    factor: string | null;
+    quantity: string;
+    value: string | null;
+  };
 };
 type Summary = {
   enabled: boolean;
   knownValue: string;
+  internalValue: string;
   unknown: number;
   items: Product[];
   hasNext: boolean;
@@ -45,7 +53,20 @@ type Summary = {
 };
 type Detail = Product & {
   location: string;
+  options: { unit: string; factor: string | null }[];
+  transfers: {
+    id: string;
+    createdAt: string;
+    direction: string;
+    quantity: string;
+    converted: string;
+    internalUnit: string;
+    reason: string;
+    actor: { email: string };
+  }[];
   changes: {
+    unit: string;
+    location: { name: string };
     id: string;
     kind: string;
     createdAt: string;
@@ -89,7 +110,7 @@ function Figures({ item }: { item: Product }) {
   return (
     <dl className="valuation-figures">
       <div>
-        <dt>On hand</dt>
+        <dt>Retail on hand</dt>
         <dd>
           {item.quantity} {item.unit}
         </dd>
@@ -102,7 +123,126 @@ function Figures({ item }: { item: Product }) {
         <dt>Stock value</dt>
         <dd>{amount(item.value)}</dd>
       </div>
+      <div>
+        <dt>Back bar</dt>
+        <dd>
+          {item.internal.unit
+            ? item.internal.quantity + " " + item.internal.unit
+            : "No transfers"}
+        </dd>
+      </div>
+      <div>
+        <dt>Back-bar value</dt>
+        <dd>{amount(item.internal.value)}</dd>
+      </div>
     </dl>
+  );
+}
+function Transfers({ item }: { item: Detail }) {
+  const { unit, factor } = item.internal;
+  const options = unit ? [{ unit, factor }] : item.options;
+  return (
+    <>
+      <h2>Back-bar transfers</h2>
+      {unit ? (
+        <p>
+          1 {item.unit} = {factor} {unit}. Only return stock that can be sold
+          again.
+        </p>
+      ) : (
+        <p>
+          Choose the physical unit before the first transfer. The first posting
+          fixes the conversion for this product. Use a separate SKU for a
+          different pack size.
+        </p>
+      )}
+      {item.active &&
+        item.value !== null &&
+        item.internal.value !== null &&
+        options.map((option) => (
+          <details key={option.unit} className="valuation-record">
+            <summary>Transfer stock · {option.unit}</summary>
+            <form
+              className="workspace-editor"
+              action={postStock.bind(
+                null,
+                item.id,
+                item.revision,
+                randomUUID(),
+                "transfers",
+              )}
+            >
+              <input type="hidden" name="internalUnit" value={option.unit} />
+              <label className="workspace-field">
+                Direction
+                <select name="direction" required defaultValue="">
+                  <option value="">Select direction</option>
+                  <option
+                    value="TO_INTERNAL"
+                    disabled={item.quantity === "0.000"}
+                  >
+                    Retail to back bar
+                  </option>
+                  <option
+                    value="TO_RETAIL"
+                    disabled={item.internal.quantity === "0.000"}
+                  >
+                    Back bar to retail
+                  </option>
+                </select>
+              </label>
+              <label className="workspace-field">
+                {option.unit} per {item.unit}
+                <input
+                  name="factor"
+                  type="number"
+                  min="0.001"
+                  step="0.001"
+                  required
+                  readOnly={option.factor !== null}
+                  defaultValue={option.factor ?? ""}
+                />
+              </label>
+              <label className="workspace-field">
+                Quantity in retail units ({item.unit})
+                <input
+                  name="quantity"
+                  required
+                  type="number"
+                  min="0.001"
+                  step="0.001"
+                />
+              </label>
+              <label className="workspace-field">
+                Reason
+                <input name="reason" required minLength={3} maxLength={250} />
+              </label>
+              <label>
+                <input name="confirmed" type="checkbox" required /> I checked
+                both units and the physical stock moved.
+              </label>
+              <button className="workspace-primary">Post transfer</button>
+            </form>
+          </details>
+        ))}
+      {item.transfers.length > 0 && (
+        <details className="valuation-record">
+          <summary>Latest 20 transfers</summary>
+          {item.transfers.map((t) => (
+            <article key={t.id} className="valuation-record">
+              <strong>
+                {t.direction === "TO_INTERNAL" ? "To back bar" : "To retail"} ·{" "}
+                {t.quantity} {item.unit} = {t.converted} {t.internalUnit}
+              </strong>
+              <p>
+                {time.format(new Date(t.createdAt))} · {t.actor.email} ·{" "}
+                {t.reason}
+              </p>
+            </article>
+          ))}
+        </details>
+      )}
+    </>
   );
 }
 function Form({
@@ -110,25 +250,35 @@ function Form({
   operation,
 }: {
   item: Product;
-  operation: "counts" | "adjustments" | "opening-valuations";
+  operation:
+    | "internal-adjustments"
+    | "internal-counts"
+    | "counts"
+    | "adjustments"
+    | "opening-valuations";
 }) {
   const opening = operation === "opening-valuations",
-    count = operation === "counts";
+    back = operation.startsWith("internal-"),
+    count = operation === "internal-counts" || operation === "counts";
   return (
     <details className="valuation-record">
       <summary>
         {opening
           ? "Record opening value"
           : count
-            ? "Physical stock count"
-            : "Adjust stock"}
+            ? back
+              ? "Back-bar physical count"
+              : "Physical stock count"
+            : back
+              ? "Back-bar damage or spoilage"
+              : "Adjust stock"}
       </summary>
       <form
         className="workspace-editor"
         action={postStock.bind(
           null,
           item.id,
-          item.revision,
+          back ? item.internal.revision : item.revision,
           randomUUID(),
           operation,
         )}
@@ -158,23 +308,33 @@ function Form({
           <>
             {count ? (
               <p>
-                Enter the actual quantity on the shelf. The difference from{" "}
-                {item.quantity} will be posted automatically.
+                {back
+                  ? "Include expired stock. Losses remove earliest expiry first. Gains have unknown expiry."
+                  : "Enter the actual quantity on the shelf."}{" "}
+                The difference from{" "}
+                {back ? item.internal.quantity : item.quantity} will be posted
+                automatically.
               </p>
             ) : (
               <label className="workspace-field">
                 Adjustment type
                 <select name="kind" required defaultValue="">
                   <option value="">Select a type</option>
-                  <option value="GAIN">Gain · add stock</option>
-                  <option value="LOSS">Loss · remove stock</option>
+                  {!back && <option value="GAIN">Gain · add stock</option>}
+                  {!back && <option value="LOSS">Loss · remove stock</option>}
+                  <option value="SPOILAGE">Spoilage · remove stock</option>
+                  {!back && <option value="WASTE">Waste · remove stock</option>}
                   <option value="DAMAGE">Damage · remove stock</option>
                 </select>
               </label>
             )}
             <label className="workspace-field">
-              {count ? "Counted quantity" : "Quantity to add or remove"} (
-              {item.unit})
+              {count
+                ? "Counted quantity"
+                : back
+                  ? "Quantity to remove"
+                  : "Quantity to add or remove"}{" "}
+              ({back ? item.internal.unit : item.unit})
               <input
                 name="quantity"
                 required
@@ -184,17 +344,27 @@ function Form({
                 max="99999999999.999"
               />
             </label>
-            <label className="workspace-field">
-              Unit cost for additional stock (LKR)
-              <input
-                name="unitCost"
-                type="number"
-                step="0.01"
-                min="0"
-                max="999999999999.99"
-              />
-            </label>
-            <p>Enter a documented unit cost only when stock increases.</p>
+            {back && !count ? (
+              <p>
+                Removes earliest expiry first. Record ordinary back-bar waste
+                under Service recipes.
+              </p>
+            ) : (
+              <>
+                <label className="workspace-field">
+                  Unit cost for additional stock (LKR per{" "}
+                  {back ? item.internal.unit : item.unit})
+                  <input
+                    name="unitCost"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="999999999999.99"
+                  />
+                </label>
+                <p>Enter a documented unit cost only when stock increases.</p>
+              </>
+            )}
           </>
         )}
         <label className="workspace-field">
@@ -243,21 +413,28 @@ function ProductDetail({ item }: { item: Detail }) {
               </>
             )}
             <Form item={item} operation="counts" />
+            {item.internal.unit && (
+              <>
+                <Form item={item} operation="internal-counts" />
+                <Form item={item} operation="internal-adjustments" />
+              </>
+            )}
             <Form item={item} operation="adjustments" />
           </>
         ) : (
           <p>Archived product · read only</p>
         )}
+        <Transfers item={item} />
         <h2>Latest counts and adjustments</h2>
         {!item.changes.length && <p>No changes recorded.</p>}
         {item.changes.map((c) => (
           <article key={c.id} className="valuation-record">
             <strong>
-              {c.kind} · {c.expected} → {c.counted} {item.unit}
+              {c.location.name} · {c.kind} · {c.expected} → {c.counted} {c.unit}
             </strong>
             {c.kind === "COUNT" && (
               <p>
-                Count variance {c.variance} {item.unit}
+                Count variance {c.variance} {c.unit}
               </p>
             )}
             <p>{c.reason}</p>
@@ -354,7 +531,7 @@ export default async function Valuation({
   return (
     <WorkspaceShell section="stock" {...access.session}>
       <div className="workspace-heading">
-        <h1>Retail valuation and counts</h1>
+        <h1>Stock valuation and transfers</h1>
         <p>Moving weighted average · Owner only</p>
       </div>
       <StockViews current="valuation" owner />
@@ -371,18 +548,25 @@ export default async function Valuation({
           )}
           {query.error && (
             <p role="alert" className="workspace-notice workspace-error">
-              {query.error === "changed"
-                ? "Stock changed or the adjustment exceeds the available balance. Check the shelf again."
-                : query.error === "fields"
-                  ? "Check quantities, reason and cost. Supply a unit cost only for gains."
-                  : "Could not confirm the entry. Check history before retrying."}
+              {query.transfer === "1"
+                ? query.error === "fields"
+                  ? "Check quantity, reason and conversion. Both quantities must be exact to three decimal places."
+                  : query.error === "changed"
+                    ? "Check current stock, locked units and available quantity."
+                    : "Check transfer history before retrying."
+                : query.error === "changed"
+                  ? "Stock changed or the adjustment exceeds the available balance. Check the shelf again."
+                  : query.error === "fields"
+                    ? "Check quantities, reason and cost. Supply a unit cost only for gains."
+                    : "Could not confirm the entry. Check history before retrying."}
             </p>
           )}
           {detail ? (
             <ProductDetail item={detail.data} />
           ) : (
             <section className="workspace-panel workspace-editor">
-              <h2>Known stock value · {amount(summary.knownValue)}</h2>
+              <h2>Retail value · {amount(summary.knownValue)}</h2>
+              <h2>Back-bar value · {amount(summary.internalValue)}</h2>
               <p>
                 {summary.location} · All products including archived stock ·{" "}
                 {summary.unknown} unvalued products excluded
@@ -411,7 +595,7 @@ export default async function Valuation({
                     className="catalog-link"
                     href={`${path}?productId=${item.id}`}
                   >
-                    {item.active ? "Count or adjust" : "View history"}
+                    {item.active ? "Count, adjust or transfer" : "View history"}
                   </Link>
                 </article>
               ))}

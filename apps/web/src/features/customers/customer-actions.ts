@@ -126,3 +126,57 @@ export async function archiveCustomer(id: string, revision: string) {
   revalidatePath(customersPath);
   redirect(`${customersPath}?status=archived&archived=1`);
 }
+
+export async function saveCare(
+  id: string,
+  revision: string,
+  page: number,
+  kind: "profile" | "treatment" | "withdraw",
+  lineId: string | null,
+  form: FormData,
+) {
+  if (!customerIdPattern.test(id)) redirect(customersPath);
+  const access = await customerAccess();
+  const path = `${customersPath}/${id}`;
+  if (
+    !access?.request.origin ||
+    !access.session.capabilities.includes("customers:care")
+  )
+    redirect(path);
+  const fields =
+    kind === "withdraw"
+      ? { confirmed: form.has("confirmed") }
+      : kind === "profile"
+        ? {
+            consent: form.has("consent"),
+            birthDate: form.get("birthDate"),
+            allergies: form.get("allergies"),
+            skinNotes: form.get("skinNotes"),
+          }
+        : {
+            consent: form.has("consent"),
+            lineId,
+            formula: form.get("formula"),
+            colourCode: form.get("colourCode"),
+            notes: form.get("notes"),
+          };
+  const response = await sessionApiRequest(
+    `customers/${id}/care`,
+    access.request,
+    {
+      method: "POST",
+      csrfToken: access.session.csrfToken,
+      body: JSON.stringify({ revision, kind, ...fields }),
+    },
+  );
+  if (response?.status === 401) redirect("/login?reason=expired");
+  const result = response?.ok
+    ? kind
+    : response?.status === 409
+      ? "stale"
+      : response?.status === 400
+        ? "invalid"
+        : "failed";
+  revalidatePath(path);
+  redirect(`${path}?care=${page}&result=${result}`);
+}

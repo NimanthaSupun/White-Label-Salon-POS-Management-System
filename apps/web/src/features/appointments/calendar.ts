@@ -35,7 +35,7 @@ type CalendarItem = {
   endsAt: string;
   status: AppointmentStatus;
 };
-type Calendar = {
+export type Calendar = {
   date: string;
   timezone: string;
   staff: CalendarStaff[];
@@ -43,10 +43,18 @@ type Calendar = {
   page: number;
   hasNext: boolean;
 };
-type Filters = { date?: string; staffId?: string; page?: string | number };
+type Filters = {
+  grid?: boolean;
+  serviceId?: string;
+  move?: string;
+  date?: string;
+  staffId?: string;
+  page?: string | number;
+};
 
-function calendarParams({ date, staffId, page }: Filters) {
+function calendarParams({ date, staffId, page, grid }: Filters) {
   const query = new URLSearchParams();
+  if (grid) query.set("view", "grid");
   if (date) query.set("date", date);
   if (staffId) query.set("staffId", staffId);
   if (page && String(page) !== "1") query.set("page", String(page));
@@ -54,7 +62,11 @@ function calendarParams({ date, staffId, page }: Filters) {
 }
 
 export function calendarPath(filters: Filters) {
-  const query = calendarParams(filters);
+  const params = new URLSearchParams(calendarParams(filters));
+  if (filters.grid && filters.move) params.set("move", filters.move);
+  else if (filters.grid && filters.serviceId)
+    params.set("serviceId", filters.serviceId);
+  const query = params.toString();
   return query ? `${appointmentPath}?${query}` : appointmentPath;
 }
 

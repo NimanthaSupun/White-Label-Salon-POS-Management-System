@@ -1,7 +1,14 @@
+import { profit } from './profit';
+import { profitSheet, profitPdf } from './profit-export';
+import { exportLimit, spreadsheet, pdf, mime } from './sales-export';
+import { PayloadTooLargeException } from '@nestjs/common';
+import * as payables from './payables';
+import { reportRange, salesReport } from './sales-report';
 import { dashboard, period, personal } from './dashboard';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   Injectable,
   NotFoundException,
@@ -28,6 +35,7 @@ const include = {
   category: { select: { name: true } },
   reversal: { include: { actor: person } },
   attachment: { select: { expenseId: true } },
+  rejection: true,
   creator: person,
   poster: person,
 };
@@ -38,7 +46,15 @@ function view(e: Expense) {
     categoryName: e.categoryName ?? e.category.name,
     amount: e.amount.toFixed(2),
     paidOn: e.paidOn.toISOString().slice(0, 10),
-    status: e.reversal ? 'REVERSED' : e.postedAt ? 'POSTED' : 'DRAFT',
+    status: e.reversal
+      ? 'REVERSED'
+      : e.postedAt
+        ? 'POSTED'
+        : e.rejection
+          ? 'REJECTED'
+          : e.submitted
+            ? 'PENDING'
+            : 'DRAFT',
     attachment: !!e.attachment,
   };
 }
@@ -124,11 +140,17 @@ export class FinanceService {
           data: {
             action: 'finance.' + action,
             actorUserId: actorId,
-            targetType: action.startsWith('drawer')
-              ? 'CashSession'
-              : action.startsWith('category')
-                ? 'ExpenseCategory'
-                : 'Expense',
+            targetType: action.startsWith('entry_')
+              ? 'User'
+              : action.startsWith('supplier_split')
+                ? 'SupplierPaymentGroup'
+                : action.startsWith('supplier_')
+                  ? 'SupplierInvoice'
+                  : action.startsWith('drawer')
+                    ? 'CashSession'
+                    : action.startsWith('category')
+                      ? 'ExpenseCategory'
+                      : 'Expense',
             targetId: resultId,
             changes: { requestId: id },
           },
@@ -146,6 +168,71 @@ export class FinanceService {
         'Check the latest record before retrying',
       );
     }
+  }
+  statement(supplierId: string, page: number) {
+    return this.prisma.client.$transaction(
+      (tx) => payables.statement(tx, supplierId, page),
+      isolation,
+    );
+  }
+  approveInvoice(actor: string, supplierId: string, body: unknown) {
+    const input = payables.approval(body);
+    return this.write('supplier_invoice', actor, input, supplierId, (tx) =>
+      payables.approve(tx, supplierId, actor, input),
+    );
+  }
+  splitPayment(actor: string, supplierId: string, body: unknown) {
+    const input = payables.splitPayment(body);
+    return this.write('supplier_split', actor, input, supplierId, (tx) =>
+      payables.split(tx, supplierId, actor, input),
+    );
+  }
+  reverseSplit(
+    actor: string,
+    supplierId: string,
+    groupId: string,
+    body: unknown,
+  ) {
+    const input = { ...payables.reverseSplit(body), supplierId };
+    return this.write('supplier_split_reverse', actor, input, groupId, (tx) =>
+      payables.undoSplit(tx, supplierId, groupId, actor, input),
+    );
+  }
+  settleInvoice(
+    actor: string,
+    supplierId: string,
+    invoiceId: string,
+    body: unknown,
+  ) {
+    if (
+      body &&
+      typeof body === 'object' &&
+      'kind' in body &&
+      (body.kind === 'REVERSE' || body.kind === 'REPLACE')
+    ) {
+      const change = { ...payables.correction(body), supplierId };
+      return this.write(
+        change.replacement
+          ? 'supplier_payment_replace'
+          : 'supplier_payment_reverse',
+        actor,
+        change,
+        invoiceId,
+        (tx) => payables.correct(tx, supplierId, invoiceId, actor, change),
+      );
+    }
+    const input = { ...payables.allocation(body), supplierId };
+    return this.write(
+      input.returnLineId
+        ? 'supplier_return'
+        : input.kind === 'PAYMENT'
+          ? 'supplier_payment'
+          : 'supplier_credit',
+      actor,
+      input,
+      invoiceId,
+      (tx) => payables.allocate(tx, supplierId, invoiceId, actor, input),
+    );
   }
   categories() {
     return this.prisma.client.expenseCategory.findMany({
@@ -201,6 +288,142 @@ export class FinanceService {
   async detail(id: string) {
     return view(await current(this.prisma.client, id));
   }
+  entryAccounts() {
+    return this.prisma.client.user.findMany({
+      where: { disabledAt: null, role: { not: 'OWNER' } },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        expenseEntry: true,
+        updatedAt: true,
+      },
+      orderBy: { email: 'asc' },
+    });
+  }
+  permission(actor: string, userId: string, input: unknown) {
+    const data = dto.fields(input, ['requestId', 'enabled', 'version']);
+    if (typeof data.enabled !== 'boolean' || typeof data.version !== 'string')
+      dto.invalid();
+    const enabled = data.enabled,
+      version = data.version;
+    const command = { requestId: dto.id(data.requestId), enabled, version };
+    return this.write(
+      enabled ? 'entry_granted' : 'entry_revoked',
+      actor,
+      command,
+      userId,
+      async (tx) => {
+        const account = await tx.user.findFirst({
+          where: { id: userId, disabledAt: null, role: { not: 'OWNER' } },
+        });
+        if (!account || account.updatedAt.toISOString() !== version) conflict();
+        await tx.user.update({
+          where: { id: userId },
+          data: { expenseEntry: enabled },
+        });
+        return userId;
+      },
+    );
+  }
+  mine(actor: string, page: number) {
+    return this.prisma.client.$transaction(async (tx) => {
+      const categories = await tx.expenseCategory.findMany({
+        where: { active: true },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      });
+      const rows = await tx.expense.findMany({
+        where: { submitted: true, creatorId: actor },
+        take: 21,
+        skip: (page - 1) * 20,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        include,
+      });
+      return {
+        today: salonClock().date.toISOString().slice(0, 10),
+        categories,
+        hasNext: rows.length > 20,
+        items: rows.slice(0, 20).map((row) => {
+          const {
+            id,
+            categoryName,
+            description,
+            method,
+            amount,
+            paidOn,
+            status,
+            attachment,
+          } = view(row);
+          return {
+            id,
+            categoryName,
+            description,
+            method,
+            amount,
+            paidOn,
+            status,
+            attachment,
+            reason: row.rejection?.reason ?? null,
+          };
+        }),
+      };
+    }, isolation);
+  }
+  submit(actor: string, input: ReturnType<typeof dto.expense>, bytes?: Buffer) {
+    const request = {
+      ...input,
+      imageHash: bytes
+        ? createHash('sha256').update(bytes).digest('hex')
+        : null,
+    };
+    return this.write('expense_submitted', actor, request, null, async (tx) => {
+      if (
+        !(await tx.user.findFirst({
+          where: {
+            id: actor,
+            disabledAt: null,
+            expenseEntry: true,
+            role: { not: 'OWNER' },
+          },
+        }))
+      )
+        throw new ForbiddenException();
+      await activeCategory(tx, input.values.categoryId);
+      const id = input.requestId;
+      await tx.expense.create({
+        data: { ...input.values, id, submitted: true, creatorId: actor },
+      });
+      if (bytes)
+        await tx.expenseAttachment.create({
+          data: { expenseId: id, image: new Uint8Array(bytes) },
+        });
+      return id;
+    });
+  }
+  reject(actor: string, id: string, input: unknown) {
+    const data = dto.fields(input, [
+      'requestId',
+      'revision',
+      'reason',
+      'confirmed',
+    ]);
+    const decision = dto.decision(data, true);
+    return this.write('expense_rejected', actor, decision, id, async (tx) => {
+      const row = await current(tx, id, decision.revision);
+      if (
+        !row.submitted ||
+        row.postedAt ||
+        row.rejection ||
+        row.creatorId === actor
+      )
+        conflict();
+      await tx.expenseRejection.create({
+        data: { expenseId: id, actorId: actor, reason: decision.reason! },
+      });
+      return id;
+    });
+  }
   saveExpense(
     actor: string,
     input: ReturnType<typeof dto.expense>,
@@ -220,7 +443,7 @@ export class FinanceService {
           return input.requestId;
         }
         const row = await current(tx, id, input.revision);
-        if (row.postedAt) conflict();
+        if (row.postedAt || row.submitted) conflict();
         await tx.expense.update({
           where: { id },
           data: { ...input.values, revision: { increment: 1 } },
@@ -248,7 +471,7 @@ export class FinanceService {
     };
     return this.write('receipt_saved', actor, request, id, async (tx) => {
       const row = await current(tx, id, input.revision);
-      if (row.postedAt) conflict();
+      if (row.postedAt || row.submitted) conflict();
       const image = new Uint8Array(bytes);
       await tx.expenseAttachment.upsert({
         where: { expenseId: id },
@@ -271,7 +494,13 @@ export class FinanceService {
       id,
       async (tx) => {
         const row = await current(tx, id, input.revision);
-        if (!!row.postedAt !== reverse || row.reversal) conflict();
+        if (
+          !!row.postedAt !== reverse ||
+          row.reversal ||
+          row.rejection ||
+          (row.submitted && row.creatorId === actor)
+        )
+          conflict();
         const { source } = input;
         if ((row.method === 'CASH') !== (source !== null))
           dto.invalid('Check cash source');
@@ -399,6 +628,83 @@ export class FinanceService {
   session(id: string) {
     return this.prisma.client.$transaction(
       (tx) => sessionView(tx, id),
+      isolation,
+    );
+  }
+  profit(query: Record<string, unknown>) {
+    return this.prisma.client.$transaction(
+      (tx) => profit(tx, query),
+      isolation,
+    );
+  }
+  async exportProfit(actorUserId: string, query: Record<string, unknown>) {
+    const { format, version, ...filters } = query;
+    if (format !== 'pdf' && format !== 'xlsx') dto.invalid();
+    const report = await this.profit(filters);
+    if (report.version !== version) conflict();
+    if (report.sections.reduce((n, s) => n + s.rows.length, 0) > exportLimit)
+      throw new PayloadTooLargeException();
+    const file =
+      format === 'pdf' ? await profitPdf(report) : await profitSheet(report);
+    await this.prisma.client.auditEvent.create({
+      data: {
+        actorUserId,
+        action: 'report.profit_export',
+        targetType: 'ProfitReport',
+        targetId: randomUUID(),
+        changes: {
+          format,
+          version: report.version,
+          from: report.from,
+          to: report.to,
+        },
+      },
+    });
+    return {
+      file,
+      type: mime[format],
+      name: 'profit-' + report.from + '-' + report.to + '.' + format,
+    };
+  }
+  async exportSales(actorUserId: string, query: Record<string, unknown>) {
+    const { format, ...filters } = query;
+    if ((format !== 'xlsx' && format !== 'pdf') || 'page' in filters)
+      dto.invalid();
+    const range = reportRange(filters);
+    const report = await this.prisma.client.$transaction(
+      (tx) => salesReport(tx, range, exportLimit),
+      isolation,
+    );
+    if (report.hasNext)
+      throw new PayloadTooLargeException('Narrow the report dates');
+    const file =
+      format === 'pdf' ? await pdf(report) : await spreadsheet(report);
+    await this.prisma.client.auditEvent.create({
+      data: {
+        action: 'report.sales_export',
+        actorUserId,
+        targetType: 'SalesReport',
+        targetId: randomUUID(),
+        changes: {
+          format,
+          from: report.from,
+          to: report.to,
+          cutoff: report.cutoff.toISOString(),
+          method: report.method,
+          rows: report.items.length,
+        },
+      },
+    });
+    return {
+      file,
+      type: mime[format],
+      name: 'sales-' + report.from + '-' + report.to + '.' + format,
+    };
+  }
+  salesReport(query: Record<string, unknown>) {
+    const range = reportRange(query);
+    return this.prisma.client.$transaction(
+      (tx) => salesReport(tx, range),
       isolation,
     );
   }

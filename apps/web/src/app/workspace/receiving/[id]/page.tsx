@@ -200,6 +200,9 @@ export default async function ReceiptDetails({
                       <strong>{line.productName}</strong>
                       <p className="catalog-muted">
                         {line.sku} · {line.quantity} {line.unit}
+                        <br />
+                        Batch {line.lotNumber ?? "unknown"} · Expiry{" "}
+                        {line.expiresOn ?? "unknown"}
                       </p>
                       {receipt.status === "POSTED" && (
                         <Link

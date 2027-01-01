@@ -38,6 +38,18 @@ export default async function Settings({
     >
       <div className="workspace-heading">
         <h1>Salon settings</h1>
+        <Link
+          href="/workspace/settings/messages"
+          className="workspace-settings-link"
+        >
+          <span>
+            <strong>Appointment messages</strong>
+            <span>
+              Manage simulated SMS and WhatsApp reminders and message history.
+            </span>
+          </span>
+          <span aria-hidden="true">→</span>
+        </Link>
         <p>
           Your salon name and colors appear on the landing and sign-in pages.
         </p>

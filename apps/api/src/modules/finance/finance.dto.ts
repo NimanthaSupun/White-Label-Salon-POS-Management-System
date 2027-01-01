@@ -5,7 +5,7 @@ import { parseSalonDate, salonClock } from '../schedule-clock';
 export function invalid(message = 'Invalid finance fields'): never {
   throw new BadRequestException(message);
 }
-function fields(input: unknown, keys: string[]) {
+export function fields(input: unknown, keys: string[]) {
   if (
     !input ||
     typeof input !== 'object' ||
@@ -41,7 +41,7 @@ function revision(value: unknown) {
     invalid();
   return value;
 }
-function money(value: unknown, zero = false) {
+export function money(value: unknown, zero = false) {
   if (
     typeof value !== 'string' ||
     !/^\d{1,12}(\.\d{1,2})?$/.test(value) ||
@@ -193,6 +193,8 @@ export function list(input: unknown) {
   if (
     status !== undefined &&
     status !== 'DRAFT' &&
+    status !== 'PENDING' &&
+    status !== 'REJECTED' &&
     status !== 'POSTED' &&
     status !== 'REVERSED'
   )
@@ -202,12 +204,16 @@ export function list(input: unknown) {
     method: data.method === undefined ? undefined : method(data.method),
     paidOn: { gte: from, lte: to },
     ...(status === 'DRAFT'
-      ? { postedAt: null }
-      : status === 'POSTED'
-        ? { postedAt: { not: null }, reversal: null }
-        : status === 'REVERSED'
-          ? { reversal: { isNot: null } }
-          : {}),
+      ? { postedAt: null, submitted: false }
+      : status === 'PENDING'
+        ? { postedAt: null, submitted: true, rejection: null }
+        : status === 'REJECTED'
+          ? { rejection: { isNot: null } }
+          : status === 'POSTED'
+            ? { postedAt: { not: null }, reversal: null }
+            : status === 'REVERSED'
+              ? { reversal: { isNot: null } }
+              : {}),
   };
   return { page: pageNumber(data.page), where };
 }

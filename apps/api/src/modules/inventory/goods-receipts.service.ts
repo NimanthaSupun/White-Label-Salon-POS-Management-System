@@ -41,6 +41,8 @@ const lineSelect = {
   locationId: true,
   quantity: true,
   unitCost: true,
+  lotNumber: true,
+  expiresOn: true,
   sellingPriceSnapshot: true,
   productNameSnapshot: true,
   skuSnapshot: true,
@@ -110,6 +112,8 @@ function receipt(row: Receipt) {
       sku: line.skuSnapshot,
       unit: line.unitSnapshot,
       quantity: line.quantity.toFixed(3),
+      lotNumber: line.lotNumber,
+      expiresOn: line.expiresOn?.toISOString().slice(0, 10) ?? null,
       unitCost: line.unitCost.toFixed(2),
       sellingPrice: line.sellingPriceSnapshot.toFixed(2),
       lineTotal: lineAmount(line).toFixed(2),
@@ -283,7 +287,9 @@ export class GoodsReceiptsService {
         if (
           existing.productId === input.productId &&
           existing.quantity.eq(input.quantity) &&
-          existing.unitCost.eq(input.unitCost)
+          existing.unitCost.eq(input.unitCost) &&
+          existing.lotNumber === (input.lotNumber ?? null) &&
+          existing.expiresOn?.getTime() === input.expiresOn?.getTime()
         )
           return receipt(row);
         throw conflict(
@@ -321,6 +327,8 @@ export class GoodsReceiptsService {
           locationId: location.id,
           quantity: input.quantity,
           unitCost: input.unitCost,
+          lotNumber: input.lotNumber ?? null,
+          expiresOn: input.expiresOn ?? null,
         },
       });
       return this.touch(tx, row);
@@ -404,6 +412,18 @@ export class GoodsReceiptsService {
         { value: bigint }[]
       >`SELECT nextval('goods_receipt_number_seq') AS value`;
       const postedAt = nextRevision(row);
+      const today = salonClock(postedAt).date;
+      if (
+        row.lines.some(
+          (l) =>
+            l.expiresOn &&
+            (l.expiresOn < today || l.expiresOn < row.receivedOn),
+        )
+      )
+        throw conflict(
+          'receipt_expired',
+          'Remove expired stock before posting',
+        );
       const saved = await tx.goodsReceipt.update({
         where: { id },
         data: {

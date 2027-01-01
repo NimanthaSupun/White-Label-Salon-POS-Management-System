@@ -24,6 +24,8 @@ export type ReceiptLine = {
   sku: string;
   unit: string;
   quantity: string;
+  lotNumber: string | null;
+  expiresOn: string | null;
   unitCost: string;
   sellingPrice: string;
   lineTotal: string;
@@ -58,6 +60,11 @@ export type MovementPage = {
     unit: string;
     location: string;
     quantity: string;
+    lots: {
+      quantity: string;
+      lotNumber: string | null;
+      expiresOn: string | null;
+    }[];
     occurredAt: string;
     receiptId: string | null;
     receiptNumber: string | null;
@@ -121,6 +128,7 @@ const errors: Readonly<Record<string, string>> = {
   access: "Your role cannot manage goods receipts.",
   fields: "Check the date, product, quantity, and unit cost.",
   save: "Couldn’t confirm the change. Review the receipt before trying again.",
+  receipt_expired: "Check expiry dates. Remove expired items before posting.",
   receipt_stale:
     "This receipt changed. Review the latest draft before trying again.",
   receipt_posted: "This receipt has already posted.",

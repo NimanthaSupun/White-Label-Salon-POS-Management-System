@@ -1,3 +1,4 @@
+import { parseSalonDate, salonClock } from '../schedule-clock';
 import { BadRequestException } from '@nestjs/common';
 import { normalizeEmail } from '../../auth/credentials';
 import { normalizeContactPhone } from '../contact-phone';
@@ -106,4 +107,78 @@ export function parseHistoryQuery(query: Record<string, unknown>) {
     return Number(value);
   }
   return { salesPage: page(salesPage), visitsPage: page(visitsPage) };
+}
+
+export function carePage(query: Record<string, unknown>) {
+  const { page = '1' } = query;
+  if (
+    Object.keys(query).some((k) => k !== 'page') ||
+    typeof page !== 'string' ||
+    !/^[1-9]\d{0,5}$/.test(page)
+  )
+    throw new BadRequestException('Invalid history page');
+  return Number(page);
+}
+
+function note(value: unknown, max: number) {
+  if (
+    typeof value !== 'string' ||
+    value.length > max ||
+    controls.test(value.replace(/[\r\n]/g, ''))
+  )
+    throw new BadRequestException('Invalid care details');
+  return value.trim() || null;
+}
+
+export function parseCare(input: unknown) {
+  const fields = ['kind', 'revision'];
+  const kind =
+    input && typeof input === 'object' && 'kind' in input ? input.kind : null;
+  if (kind === 'withdraw') {
+    const body = readBody(input, [...fields, 'confirmed']);
+    if (body.confirmed !== true)
+      throw new BadRequestException('Confirm removal');
+    return { kind, revision: readRevision(body.revision) } as const;
+  }
+  const profile = kind === 'profile';
+  if (!profile && kind !== 'treatment')
+    throw new BadRequestException('Invalid care action');
+  const body = readBody(input, [
+    ...fields,
+    'consent',
+    ...(profile
+      ? ['birthDate', 'allergies', 'skinNotes']
+      : ['lineId', 'formula', 'colourCode', 'notes']),
+  ]);
+  if (body.consent !== true) throw new BadRequestException('Consent required');
+  const revision = readRevision(body.revision);
+  if (kind === 'profile') {
+    const birthDate =
+      body.birthDate === '' ? null : parseSalonDate(body.birthDate);
+    if (body.birthDate !== '' && (!birthDate || birthDate > salonClock().date))
+      throw new BadRequestException('Invalid birth date');
+    const data = {
+      birthDate,
+      allergies: note(body.allergies, 1000),
+      skinNotes: note(body.skinNotes, 1000),
+    };
+    if (!Object.values(data).some(Boolean))
+      throw new BadRequestException('Enter profile details');
+    return { kind, revision, data } as const;
+  }
+  if (typeof body.lineId !== 'string')
+    throw new BadRequestException('Select a service');
+  const data = {
+    formula: note(body.formula, 1000),
+    colourCode: textField(body.colourCode, 100, 'Colour code') || null,
+    notes: note(body.notes, 1500),
+  };
+  if (!Object.values(data).some(Boolean))
+    throw new BadRequestException('Enter treatment details');
+  return {
+    kind,
+    revision,
+    lineId: parseCustomerId(body.lineId),
+    data,
+  } as const;
 }

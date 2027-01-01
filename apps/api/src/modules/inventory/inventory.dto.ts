@@ -70,8 +70,22 @@ export function parseLine(input: unknown) {
     'productId',
     'quantity',
     'unitCost',
+    'lotNumber',
+    'expiresOn',
   ]);
-  const { quantity, unitCost } = body;
+  const { quantity, unitCost, lotNumber = '', expiresOn = '' } = body;
+  if (
+    typeof lotNumber !== 'string' ||
+    lotNumber.trim().length > 80 ||
+    /[\p{Cc}\p{Cs}]/u.test(lotNumber)
+  )
+    throw new BadRequestException('Invalid batch number');
+  const expiry = parseSalonDate(expiresOn);
+  if (expiresOn !== '' && (!expiry || expiry < salonClock().date))
+    throw new BadRequestException({
+      code: 'receipt_expired',
+      message: 'Check expiry date',
+    });
   if (
     typeof quantity !== 'string' ||
     !/^\d{1,11}(?:\.\d{1,3})?$/.test(quantity) ||
@@ -93,6 +107,8 @@ export function parseLine(input: unknown) {
     productId: inventoryId(body.productId),
     quantity,
     unitCost,
+    ...(expiry ? { expiresOn: expiry } : {}),
+    ...(lotNumber.trim() ? { lotNumber: lotNumber.trim() } : {}),
   };
 }
 
@@ -125,6 +141,16 @@ export function parseMovementList(input: unknown) {
         : inventoryId(productId),
     page: readPage(page),
   };
+}
+
+export function parseBatchList(input: unknown) {
+  const { filter = 'ALL', ...query } = record(input, ['q', 'page', 'filter']);
+  if (
+    typeof filter !== 'string' ||
+    !['ALL', 'UNKNOWN', 'EXPIRED', 'SOON'].includes(filter)
+  )
+    throw new BadRequestException('Invalid batch filter');
+  return { ...parseLowStockList(query), filter };
 }
 
 export function parseLowStockList(input: unknown) {
@@ -172,7 +198,8 @@ export function parseStockChange(
   const kind = operation === 'ADJUST' ? data.kind : operation;
   if (
     typeof kind !== 'string' ||
-    (operation === 'ADJUST' && !['GAIN', 'LOSS', 'DAMAGE'].includes(kind))
+    (operation === 'ADJUST' &&
+      !['GAIN', 'LOSS', 'DAMAGE', 'SPOILAGE', 'WASTE'].includes(kind))
   )
     throw new BadRequestException('Invalid stock change');
   const { unitCost, totalValue, revision } = data;
@@ -207,5 +234,47 @@ export function parseStockChange(
     unitCost,
     totalValue: typeof totalValue === 'string' ? totalValue : undefined,
     evidence: operation === 'OPENING' ? explanation(data.evidence) : undefined,
+  };
+}
+
+export function parseTransfer(input: unknown) {
+  const data = record(input, [
+    'requestId',
+    'productId',
+    'revision',
+    'direction',
+    'quantity',
+    'factor',
+    'internalUnit',
+    'reason',
+    'confirmed',
+  ]);
+  const { revision, direction, quantity, factor, internalUnit } = data;
+  if (
+    data.confirmed !== true ||
+    typeof revision !== 'string' ||
+    !revision ||
+    revision.length > 80 ||
+    (direction !== 'TO_INTERNAL' && direction !== 'TO_RETAIL') ||
+    typeof quantity !== 'string' ||
+    !/^\d{1,11}(?:\.\d{1,3})?$/.test(quantity) ||
+    !/[1-9]/.test(quantity) ||
+    typeof factor !== 'string' ||
+    !/^\d{1,9}(?:\.\d{1,3})?$/.test(factor) ||
+    !/[1-9]/.test(factor) ||
+    typeof internalUnit !== 'string' ||
+    !internalUnit ||
+    internalUnit.length > 24
+  )
+    throw new BadRequestException('Check transfer details');
+  return {
+    id: inventoryId(data.requestId),
+    productId: inventoryId(data.productId),
+    revision,
+    direction,
+    quantity,
+    factor,
+    internalUnit,
+    reason: explanation(data.reason),
   };
 }

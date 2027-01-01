@@ -82,6 +82,12 @@ export default async function SupplierDetails({
             {supplier?.name ?? (isNew ? "Add supplier" : "Supplier profile")}
           </h1>
           {supplier?.archivedAt && <p>Archived supplier</p>}
+          {supplier &&
+            access.session.capabilities.includes("finance:manage") && (
+              <Link className="catalog-link" href={path + "/payables"}>
+                Supplier balance and invoices
+              </Link>
+            )}
         </div>
       </div>
       {notice && (

@@ -1,3 +1,14 @@
+import {
+  ChartNoAxesCombined,
+  CalendarRange,
+  ArrowUpRight,
+  Wallet,
+  ReceiptText,
+  Percent,
+  BadgeDollarSign,
+  HandCoins,
+  Scissors,
+} from "lucide-react";
 import Link from "next/link";
 import { readSessionRequest, sessionApiRequest } from "@/features/auth/session";
 import { label, money, time } from "./finance/controls";
@@ -7,7 +18,7 @@ import "./dashboard.css";
 
 type Personal = {
   appointments: number;
-  services: number;
+  completedServices: number;
   commission: string;
   date: string;
 };
@@ -24,6 +35,8 @@ type Overview = {
     tax: string;
   };
   commission: string;
+  totalVisits: number;
+  upcomingVisits: number;
   visits: Record<string, number>;
   lowStock: number;
   leaders: { code: string; name: string; revenue: string }[];
@@ -39,15 +52,29 @@ type Overview = {
     amount: string;
   }[];
 };
+const metricIcons = [
+  ChartNoAxesCombined,
+  Wallet,
+  Percent,
+  BadgeDollarSign,
+  ReceiptText,
+  HandCoins,
+];
 function Metrics({ values }: { values: Record<string, string | number> }) {
   return (
     <dl className="overview-values">
-      {Object.entries(values).map(([key, value]) => (
-        <div key={key}>
-          <dt>{key}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
+      {Object.entries(values).map(([key, value], idx) => {
+        const Icon = metricIcons[idx] ?? Scissors;
+        return (
+          <div key={key}>
+            <dt>
+              <Icon size={17} aria-hidden />
+              {key}
+            </dt>
+            <dd>{value}</dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }
@@ -58,13 +85,13 @@ function MyDay({ data }: { data: Personal }) {
       <Metrics
         values={{
           Appointments: data.appointments,
-          Services: data.services,
+          "Completed services": data.completedServices,
           "Commission (LKR)": money(data.commission),
         }}
       />
       <p>
-        Counts exclude cancelled appointments. Earnings include today’s
-        corrections.
+        Appointments exclude cancellations. Services count once the visit is
+        completed. Earnings include today’s corrections.
       </p>
       <nav className="fin-row">
         <Link href="/workspace/appointments">My calendar</Link>
@@ -87,48 +114,80 @@ function Owner({ data, method }: { data: Overview; method: string }) {
     return "/workspace?" + q + "#receipts";
   }
   return (
-    <div className="finance workspace-editor">
+    <div className="finance workspace-editor owner-overview">
       <section className="workspace-panel workspace-editor">
-        <div className="fin-row">
-          <h2>Sales overview · LKR</h2>
-          <Link href="/workspace">Today</Link>
-          <Link href="/workspace?period=month">Month to date</Link>
+        <div className="overview-toolbar">
+          <div>
+            <h2>
+              Sales overview <small>LKR</small>
+            </h2>
+            <p>
+              {from === to ? from : from + " – " + to} · {data.timezone}
+            </p>
+          </div>
+          <nav aria-label="Sales period">
+            <Link
+              href="/workspace"
+              aria-current={from === today && to === today ? "page" : undefined}
+            >
+              Today
+            </Link>
+            <Link
+              href="/workspace?period=month"
+              aria-current={
+                from !== today && from.endsWith("-01") && to === today
+                  ? "page"
+                  : undefined
+              }
+            >
+              Month to date
+            </Link>
+          </nav>
         </div>
-        <form className="fin-row" key={from + to + method}>
-          <label className="workspace-field">
-            From
-            <input
-              type="date"
-              required
-              name="from"
-              max={today}
-              defaultValue={from}
-            />
-          </label>
-          <label className="workspace-field">
-            To
-            <input
-              type="date"
-              required
-              name="to"
-              max={today}
-              defaultValue={to}
-            />
-          </label>
-          <label className="workspace-field">
-            Receipt list only
-            <select name="method" defaultValue={method}>
-              <option value="">All methods</option>
-              <option value="CASH">Cash</option>
-              <option value="CARD">Card</option>
-              <option value="BANK_TRANSFER">Bank transfer</option>
-            </select>
-          </label>
-          <button className="workspace-primary">Apply</button>
-        </form>
-        <p>
-          {from === to ? from : from + " – " + to} · {data.timezone}
-        </p>
+        <details
+          className="overview-filter"
+          open={!!method || (from !== to && !from.endsWith("-01"))}
+        >
+          <summary>
+            <CalendarRange size={16} />
+            Dates &amp; receipt filters
+          </summary>
+          <form className="fin-row" key={from + to + method}>
+            <label className="workspace-field">
+              From
+              <input
+                type="date"
+                required
+                name="from"
+                max={today}
+                defaultValue={from}
+              />
+            </label>
+            <label className="workspace-field">
+              To
+              <input
+                type="date"
+                required
+                name="to"
+                max={today}
+                defaultValue={to}
+              />
+            </label>
+            <label className="workspace-field">
+              Receipt list only
+              <select name="method" defaultValue={method}>
+                <option value="">All methods</option>
+                <option value="CASH">Cash</option>
+                <option value="VOUCHER">Gift voucher</option>
+                <option value="POINTS">Loyalty points</option>
+                <option value="ADVANCE">Customer advance</option>
+                <option value="CARD">Card</option>
+                <option value="BANK_TRANSFER">Bank transfer</option>
+              </select>
+            </label>
+            <button className="workspace-primary">Apply</button>
+          </form>
+        </details>
         <Metrics
           values={{
             "Net sales": money(sales.net),
@@ -143,7 +202,16 @@ function Owner({ data, method }: { data: Overview; method: string }) {
           Gross and discounts cover original sales. Net sales exclude tax and
           deduct voids and refunds on their correction dates.
         </p>
-        <nav className="fin-row">
+        <nav className="fin-row overview-shortcuts">
+          <Link
+            href={
+              "/workspace/reports/sales?" +
+              range +
+              (method ? "&method=" + method : "")
+            }
+          >
+            Sales report <ArrowUpRight size={15} />
+          </Link>
           <Link href={"/workspace/commissions?" + range}>
             Commission details
           </Link>
@@ -155,8 +223,9 @@ function Owner({ data, method }: { data: Overview; method: string }) {
       <section className="workspace-panel workspace-editor">
         <h2>Payments and cash flow · LKR</h2>
         <p>
-          Collections less refunds, voids and paid expenses, plus expense
-          reversals. This excludes drawer transfers and does not measure profit.
+          Net movement includes advances when received and subtracts payouts.
+          Applying credit at checkout does not add cash again. Drawer transfers
+          are excluded.
         </p>
         <MovementCards totals={data.totals} />
         <Link href={"/workspace/finance?date=" + to}>Reconcile {to}</Link>
@@ -164,6 +233,10 @@ function Owner({ data, method }: { data: Overview; method: string }) {
       <div className="overview-pair">
         <section className="workspace-panel">
           <h2>Visits</h2>
+          <div className="fin-line">
+            <span>Total including cancellations</span>
+            <strong>{data.totalVisits}</strong>
+          </div>
           {["BOOKED", "ARRIVED", "IN_SERVICE", "COMPLETED", "CANCELLED"].map(
             (status) => (
               <div className="fin-line" key={status}>
@@ -172,6 +245,10 @@ function Owner({ data, method }: { data: Overview; method: string }) {
               </div>
             ),
           )}
+          <div className="fin-line">
+            <span>Upcoming bookings</span>
+            <strong>{data.upcomingVisits}</strong>
+          </div>
         </section>
         <section className="workspace-panel">
           <h2>Top service revenue</h2>

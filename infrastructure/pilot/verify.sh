@@ -30,7 +30,15 @@ for suite in discounts finance; do
 done
 python3 "$pilot/instances.py"
 createdb salon_checkout_discounts_test
-psql -Xq -v ON_ERROR_STOP=1 -d salon_checkout_discounts_test -f test/finance-migration.sql -f prisma/migrations/20261223050000_reporting/migration.sql >/dev/null
+psql -Xq -v ON_ERROR_STOP=1 -d salon_checkout_discounts_test -f test/finance-migration.sql -f prisma/migrations/20261223050000_reporting/migration.sql -f prisma/migrations/20261224010000_supplier_payables/migration.sql -f prisma/migrations/20261224020000_internal_stock/migration.sql -f prisma/migrations/20261227010000_batches/migration.sql -f prisma/migrations/20261227020000_recipes/migration.sql -f prisma/migrations/20261228010000_internal_counts/migration.sql -f prisma/migrations/20261228020000_supplier_returns/migration.sql -f prisma/migrations/20261228030000_payment_corrections/migration.sql -f prisma/migrations/20261228040000_split_payments/migration.sql >/dev/null
+psql -Xq -v ON_ERROR_STOP=1 -d salon_checkout_discounts_test <<'SQL'
+DO $$ BEGIN
+ IF EXISTS (
+  SELECT FROM stock_balances s FULL JOIN lot_balances b USING(product_id,location_id)
+  WHERE coalesce(s.quantity,0)<>coalesce(b.quantity,0) OR b.expires_on IS NOT NULL OR b.lot_number IS NOT NULL
+ ) THEN RAISE EXCEPTION 'Batch migration changed historical balances'; END IF;
+END $$;
+SQL
 psql -Xq -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO sessions ("userId","tokenHash","expiresAt") SELECT id,sha256(id::text::bytea),now()+interval '1 hour' FROM users;
 SQL

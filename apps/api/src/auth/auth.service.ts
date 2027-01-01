@@ -139,7 +139,11 @@ export class AuthService {
           revokedAt: null,
           user: { disabledAt: null },
         },
-        select: { id: true, expiresAt: true, user: { select: publicUser } },
+        select: {
+          id: true,
+          expiresAt: true,
+          user: { select: { ...publicUser, expenseEntry: true } },
+        },
       });
       // Compare the decoded timestamp as an instant. The adapter's Date
       // predicate can compare in the PostgreSQL connection's local timezone.

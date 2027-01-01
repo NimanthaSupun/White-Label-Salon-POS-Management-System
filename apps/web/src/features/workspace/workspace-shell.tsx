@@ -1,3 +1,5 @@
+import { WorkspaceNav } from "./workspace-nav";
+import { LogOut, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SalonWordmark } from "@/components/salon-wordmark";
@@ -16,6 +18,9 @@ export function WorkspaceShell({
   children: ReactNode;
   section:
     | "overview"
+    | "profit"
+    | "sales-report"
+    | "expenses"
     | "finance"
     | "commissions"
     | "settings"
@@ -44,142 +49,32 @@ export function WorkspaceShell({
           href="/workspace"
           className="auth-wordmark workspace-brand"
         />
-        <nav className="workspace-nav" aria-label="Staff workspace">
-          <Link
-            href="/workspace"
-            aria-current={section === "overview" ? "page" : undefined}
-          >
-            Overview
-          </Link>
-          {capabilities.includes("checkout:draft") && (
-            <Link
-              href="/workspace/checkout"
-              aria-current={section === "checkout" ? "page" : undefined}
-            >
-              Checkout
-            </Link>
-          )}
-          {(capabilities.includes("appointments:read") ||
-            capabilities.includes("appointments:read-own")) && (
-            <Link
-              href="/workspace/appointments"
-              aria-current={section === "appointments" ? "page" : undefined}
-            >
-              {capabilities.includes("appointments:read")
-                ? "Calendar"
-                : "My appointments"}
-            </Link>
-          )}
-          {capabilities.includes("appointments:availability") && (
-            <Link
-              href="/workspace/appointments/availability"
-              aria-current={section === "availability" ? "page" : undefined}
-            >
-              Availability
-            </Link>
-          )}
-          {capabilities.includes("finance:manage") && (
-            <Link
-              href="/workspace/finance"
-              aria-current={section === "finance" ? "page" : undefined}
-            >
-              Finance
-            </Link>
-          )}
-          {(capabilities.includes("commissions:manage") ||
-            capabilities.includes("commissions:own")) && (
-            <Link
-              href="/workspace/commissions"
-              aria-current={section === "commissions" ? "page" : undefined}
-            >
-              {capabilities.includes("commissions:manage")
-                ? "Commissions"
-                : "My earnings"}
-            </Link>
-          )}
-          {capabilities.includes("staff:manage") && (
-            <Link
-              href="/workspace/staff"
-              aria-current={section === "staff" ? "page" : undefined}
-            >
-              Staff
-            </Link>
-          )}
-          {capabilities.includes("customers:manage") && (
-            <Link
-              href="/workspace/customers"
-              aria-current={section === "customers" ? "page" : undefined}
-            >
-              Customers
-            </Link>
-          )}
-          {capabilities.includes("catalog:read") && (
-            <Link
-              href="/workspace/catalog"
-              aria-current={section === "catalog" ? "page" : undefined}
-            >
-              Service catalog
-            </Link>
-          )}
-          {capabilities.includes("catalog:read") && (
-            <Link
-              href="/workspace/retail"
-              aria-current={section === "retail" ? "page" : undefined}
-            >
-              Retail catalog
-            </Link>
-          )}
-          {capabilities.includes("suppliers:read") && (
-            <Link
-              href="/workspace/suppliers"
-              aria-current={section === "suppliers" ? "page" : undefined}
-            >
-              Suppliers
-            </Link>
-          )}
-          {capabilities.includes("inventory:read") && (
-            <Link
-              href="/workspace/receiving"
-              aria-current={section === "receiving" ? "page" : undefined}
-            >
-              Stock receiving
-            </Link>
-          )}
-          {capabilities.includes("inventory:read") && (
-            <Link
-              href="/workspace/stock"
-              aria-current={
-                section === "stock"
-                  ? "page"
-                  : section === "low-stock"
-                    ? "location"
-                    : undefined
-              }
-            >
-              Stock history
-            </Link>
-          )}
-          {capabilities.includes("settings:write") && (
-            <Link
-              href="/workspace/settings"
-              aria-current={section === "settings" ? "page" : undefined}
-            >
-              Salon settings
-            </Link>
-          )}
-        </nav>
+        <WorkspaceNav section={section} capabilities={capabilities} />
       </aside>
       <div className="workspace-main">
         <header className="workspace-header">
-          <span className="workspace-header-label">Staff workspace</span>
+          <div className="workspace-header-label">
+            <Link href="/workspace">Workspace</Link>
+            <ChevronRight size={14} aria-hidden />
+            <strong>{section.replaceAll("-", " ")}</strong>
+          </div>
           <div className="workspace-account">
+            <span className="account-avatar" aria-hidden>
+              {email.slice(0, 1).toUpperCase()}
+            </span>
             <div className="workspace-account-text">
               <strong>{email}</strong>
               <span>{roleLabels[role] ?? "Staff"}</span>
             </div>
             <form action={signOut}>
-              <button type="submit" className="workspace-sign-out">
-                Sign out
+              <button
+                type="submit"
+                className="workspace-sign-out"
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut size={17} aria-hidden />
+                <span>Sign out</span>
               </button>
             </form>
           </div>
@@ -202,6 +97,8 @@ export function WorkspaceUnavailable({
   path:
     | "/workspace"
     | "/workspace/settings"
+    | "/workspace/reports/profit"
+    | "/workspace/reports/sales"
     | "/workspace/finance"
     | "/workspace/commissions"
     | "/workspace/settings/hours"
@@ -222,6 +119,8 @@ export function WorkspaceUnavailable({
     | `/workspace/receiving/${string}`
     | "/workspace/stock"
     | "/workspace/stock/valuation"
+    | "/workspace/stock/recipes"
+    | "/workspace/stock/batches"
     | "/workspace/stock/low-stock"
     | "/workspace/checkout"
     | `/workspace/checkout/${string}`;

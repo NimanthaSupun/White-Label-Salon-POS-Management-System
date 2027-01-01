@@ -2,6 +2,8 @@
 
 **Release status** — Local rehearsal only. No production sign-off. Use synthetic data until the exit checklist has named approvers and evidence.
 
+See the [pilot handover](HANDOVER.md) for staff practice, incident response and the approval record.
+
 ## Development on Kali
 
 Use Node 24.21.0, pnpm 10.34.9, Docker with Compose, Python 3, Bash, OpenSSL, GnuPG and PostgreSQL client tools 17 or 18. Use separate development credentials. Create missing local files from the root .env.example, apps/api/.env.example and apps/web/.env.example. The web copy is apps/web/.env.local. Preserve existing local files. Set matching database settings with a URL-encoded password in DATABASE_URL. Keep secrets outside version control. Confirm the target is the intended development database before migration.
@@ -28,17 +30,7 @@ pnpm --dir apps/api run owner:bootstrap owner@example.test < /run/secrets/initia
 
 ## Release rehearsal
 
-Build both apps first. The browser installation and worker checks require a production web build. The verification script runs disposable Docker databases with random credentials, both PostgreSQL test suites, two temporary web/API pairs, an existing-data upgrade and a recovery drill. Never use production secrets on this runner. Run instances.py only from verify.sh. The demo process uses the built application and fixture databases.
-
-```sh
-pnpm audit --prod
-pnpm --dir apps/api run test --runInBand
-pnpm --dir apps/api run test:e2e --runInBand
-pnpm --dir apps/web run lint
-pnpm --dir apps/web run build
-node --test infrastructure/pilot/worker.test.mjs
-infrastructure/pilot/verify.sh
-```
+After the frozen install, run `pnpm check:pilot` from the repository root on a local rehearsal machine with the browser prerequisites below. This builds the API and web app, checks dependencies, runs lint, tests, disposable PostgreSQL migrations, two independent demo instances, recovery and the browser walkthrough. For the smaller unit, HTTP and service worker suite use `pnpm test` after generating Prisma. Never use production secrets on this runner. Run instances.py only from verify.sh.
 
 Pin the reviewed commit, lockfile, runtime and image digests in the release record. Build once in a clean checkout with no salon credentials. Record checksums of the built release, retain its migrations and keep the matching previous release available. Do not transfer developer dotenv files or seed fixtures. Check out the exact reviewed revision on the target if rebuilding is necessary. Rehearse the same build and migration sequence on an isolated copy. Freeze writes before cutover, verify a fresh backup and reconcile last receipt, drawer, stock and audit totals. Prefer a reviewed forward fix. Roll back binaries only after proving schema compatibility. Otherwise restore to a new instance with the matching release and account for all changes since backup before switching traffic.
 
@@ -69,3 +61,15 @@ Record date, device, operator, expected result, observed result and approval for
 - Test Windows and macOS browsers, Android and iOS, portrait and landscape, keyboard, touch, reduced motion, slow connections, refresh, installed mode, offline recovery, signed-out history and cache clearing. Verify the agreed 58 mm or 80 mm printer and reprints on actual hardware.
 - Agree throughput, POS and booking latency, reporting range, availability and concurrency targets. Load test bounded synthetic workloads on staging. Verify competing bookings, last-unit sales and drawer closure. Review alerts and restore evidence.
 - Assign support contact, outage process and escalation owner. Train each role on approvals, corrections, payment uncertainty and device locking. Record accepted limitations and remediation dates. Block live use for unresolved critical defects or missing approvals.
+
+## Four-role browser check
+
+After building the API and web app, run `infrastructure/pilot/browser-check.sh` from the repository root as a regular user. It requires curl, Chromium, a matching chromedriver, Python requests and Selenium in addition to the rehearsal prerequisites. The script creates and removes a separate PostgreSQL 17 container, starts both built servers on temporary loopback ports and generates a one-run password. Do not run the Python entry point against an existing installation. This optional test is separate from the CI workflow.
+
+The check uses a 360-pixel mobile viewport. It signs in with each staff role, checks six protected endpoints per role, verifies sign-out revokes the session and checks the Finance redirect for non-owners. The receptionist submits two competing bookings through the API for the same future slot. The browser advances the accepted visit to checkout. The owner posts a three-method payment and records a same-day void. The check verifies receipt change, dashboard figures, individual tender totals and the correction receipt.
+
+The browser check also posts a synthetic goods receipt through the API. It uses the owner supplier screen to approve LKR 2,800, return LKR 700 of stock against a credit note, apply a bank payment of 1,800 and settle the remaining 300 by supplier credit note. It checks payment correction, whole-payment reversal and multi-invoice allocation.
+
+The owner check also transfers one LKR 700 bottle to 250 ml in the back bar, verifies the conversion is locked, returns the stock to retail and checks both quantities and carrying values. Transfers follow the existing development and test valuation restriction.
+
+The owner also verifies service recipe consumption, a back-bar count, filtered sales reporting and PDF/XLSX attachments. Install pdftotext for the optional PDF text assertions.

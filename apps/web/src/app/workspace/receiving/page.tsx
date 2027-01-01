@@ -1,3 +1,4 @@
+import { EmptyState } from "@/features/workspace/empty-state";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -117,13 +118,13 @@ export default async function Receiving({
                 ))}
               </ul>
             ) : (
-              <p>
+              <EmptyState kind="receiving">
                 {page > 1
                   ? "No receipts on this page."
                   : status === "POSTED"
                     ? "No posted goods receipts yet."
                     : "No draft goods receipts yet."}
-              </p>
+              </EmptyState>
             )}
             {(page > 1 || result.data.hasNext) && (
               <nav

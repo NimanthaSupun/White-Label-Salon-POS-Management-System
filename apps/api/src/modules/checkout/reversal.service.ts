@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
-import { payment } from './checkout.dto';
+import { payment, positiveMoney } from './checkout.dto';
 import { eligibility, portion } from './reversal-amounts';
 import {
   type abandonment,
@@ -83,6 +83,9 @@ async function state(tx: Tx, id: string, now: Date) {
   });
   const payments = sale.payments.map((p) => ({
     paymentId: p.id,
+    ...(p.method === 'ADVANCE' && p.reference === 'PACKAGE'
+      ? { packageCredit: true }
+      : {}),
     method: p.method,
     original: p.amount.toFixed(2),
     remaining: p.amount.minus(sum(p.returns.map((x) => x.amount))).toFixed(2),
@@ -307,8 +310,16 @@ export class ReversalService {
             (p) => p.paymentId === paymentId,
           );
           if (!source || ids.has(paymentId)) invalid();
+          if (source.packageCredit && input.kind !== 'VOID')
+            conflict('A product refund cannot restore a service session');
           ids.add(paymentId);
-          const parsed = payment({ method: source.method, amount, reference });
+          const restore = ['ADVANCE', 'POINTS', 'VOUCHER'].includes(
+            source.method,
+          );
+          if (restore && reference !== undefined) invalid();
+          const parsed = restore
+            ? { amount: positiveMoney(amount), reference: source.method }
+            : payment({ method: source.method, amount, reference });
           const value = new Prisma.Decimal(parsed.amount);
           if (value.gt(source.remaining)) conflict('Refund exceeds payment');
           return { paymentId, amount: value, reference: parsed.reference };

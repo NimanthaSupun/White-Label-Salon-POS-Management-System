@@ -74,10 +74,10 @@ export class AuthController {
   me(@Req() request: AuthRequest) {
     const { user, expiresAt, csrfToken } = authenticatedSession(request);
     return {
-      user,
+      user: { id: user.id, email: user.email, role: user.role },
       expiresAt,
       csrfToken,
-      capabilities: capabilitiesFor(user.role),
+      capabilities: capabilitiesFor(user.role, user.expenseEntry),
     };
   }
 

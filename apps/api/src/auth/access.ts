@@ -11,6 +11,7 @@ export type Capability =
   | 'staff:manage'
   | 'customers:manage'
   | 'customers:archive'
+  | 'customers:care'
   | 'catalog:read'
   | 'catalog:manage'
   | 'suppliers:read'
@@ -25,6 +26,7 @@ export type Capability =
   | 'inventory:valuation'
   | 'commissions:manage'
   | 'finance:manage'
+  | 'expenses:submit'
   | 'commissions:own'
   | 'appointments:availability'
   | 'appointments:create'
@@ -42,6 +44,7 @@ const capabilities: Readonly<Record<SalonRole, readonly Capability[]>> = {
     'staff:manage',
     'customers:manage',
     'customers:archive',
+    'customers:care',
     'catalog:read',
     'catalog:manage',
     'suppliers:read',
@@ -103,10 +106,16 @@ export const RequireCapability = (capability: Capability) =>
 export function hasCapability(
   role: SalonRole,
   capability: Capability,
+  entry = false,
 ): boolean {
-  return capabilitiesFor(role).includes(capability);
+  return capabilitiesFor(role, entry).includes(capability);
 }
 
-export function capabilitiesFor(role: SalonRole): readonly Capability[] {
-  return capabilities[role];
+export function capabilitiesFor(
+  role: SalonRole,
+  entry = false,
+): readonly Capability[] {
+  return entry && role !== 'OWNER'
+    ? [...capabilities[role], 'expenses:submit']
+    : capabilities[role];
 }

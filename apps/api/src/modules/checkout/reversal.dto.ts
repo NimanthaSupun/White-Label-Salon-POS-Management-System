@@ -71,7 +71,7 @@ export function reversal(input: unknown) {
     data.confirmed !== true ||
     typeof data.revision !== 'string' ||
     !Array.isArray(data.payments) ||
-    data.payments.length > 3
+    data.payments.length > 6
   )
     invalid();
   const payments = data.payments.map((entry: unknown) => {

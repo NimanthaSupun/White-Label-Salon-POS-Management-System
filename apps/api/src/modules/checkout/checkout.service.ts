@@ -59,6 +59,7 @@ const select = {
   billDiscountAmount: true,
   itemDiscountTotal: true,
   totalDiscount: true,
+  rewards: { select: { earned: true } },
   payments: {
     orderBy: { method: 'asc' },
     select: { method: true, amount: true, cashTendered: true, reference: true },
@@ -67,6 +68,12 @@ const select = {
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: {
       id: true,
+      passUse: {
+        select: {
+          bonus: true,
+          pass: { select: { plan: { select: { name: true } } } },
+        },
+      },
       serviceId: true,
       productId: true,
       appointmentServiceId: true,
@@ -177,6 +184,7 @@ async function toDraft(
     itemDiscountTotal: header.itemDiscountTotal.toFixed(2),
     totalDiscount: header.totalDiscount.toFixed(2),
     payable: payable?.toFixed(2) ?? null,
+    ...(draft.rewards ? { earnedPoints: draft.rewards.earned.toString() } : {}),
     payments: payments.map(({ method, amount, cashTendered, reference }) => ({
       method,
       amount: amount.toFixed(2),
@@ -190,7 +198,12 @@ async function toDraft(
       taxAmount: (preview?.snapshots[index] ?? line).taxAmount.toFixed(2),
       id: line.id,
       kind: line.serviceId ? 'service' : 'product',
-      name: line.nameSnapshot,
+      name: line.passUse
+        ? line.nameSnapshot +
+          ' · ' +
+          line.passUse.pass.plan.name +
+          (line.passUse.bonus ? ' (complimentary)' : ' (prepaid)')
+        : line.nameSnapshot,
       unit: line.unitSnapshot,
       staffId: line.staffId,
       staffName:
@@ -334,6 +347,7 @@ export class CheckoutService {
           netAmount,
         }),
       ),
+      ...(sale.earnedPoints ? { earnedPoints: sale.earnedPoints } : {}),
       payments: sale.payments.map(
         ({ method, amount, cashTendered, change }) => ({
           method,

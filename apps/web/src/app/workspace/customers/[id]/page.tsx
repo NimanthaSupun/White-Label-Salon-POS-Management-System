@@ -1,3 +1,8 @@
+import { MessageConsent } from "@/features/customers/message-consent";
+import { Rewards } from "@/features/customers/rewards";
+import { Packages } from "@/features/customers/packages";
+import { Advances } from "@/features/customers/advances";
+import { CustomerCare } from "@/features/customers/customer-care";
 import { CustomerHistory } from "@/features/customers/customer-history";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -43,6 +48,76 @@ export default async function CustomerDetails({
     access.request,
   );
   const profile = result.status === "ready" ? result.data : null;
+  if (profile && !profile.archivedAt && query.messages === "1")
+    return (
+      <WorkspaceShell section="customers" {...access.session}>
+        <div className="workspace-heading">
+          <h1>{profile.displayName} · Appointment messages</h1>
+        </div>
+        <MessageConsent id={id} access={access} saved={query.result} />
+      </WorkspaceShell>
+    );
+  const canAdvance = access.session.capabilities.includes("finance:manage");
+  if (profile && canAdvance && query.rewards === "1")
+    return (
+      <WorkspaceShell section="customers" {...access.session}>
+        <div className="workspace-heading customer-heading">
+          <h1>{profile.displayName} · Rewards</h1>
+        </div>
+        <Rewards
+          id={id}
+          access={access}
+          archived={!!profile.archivedAt}
+          result={typeof query.result === "string" ? query.result : undefined}
+        />
+      </WorkspaceShell>
+    );
+  if (profile && canAdvance && query.packages === "1")
+    return (
+      <WorkspaceShell section="customers" {...access.session}>
+        <div className="workspace-heading customer-heading">
+          <h1>{profile.displayName} · Packages and memberships</h1>
+        </div>
+        <Packages
+          id={id}
+          access={access}
+          archived={!!profile.archivedAt}
+          result={typeof query.result === "string" ? query.result : undefined}
+        />
+      </WorkspaceShell>
+    );
+  if (profile && canAdvance && typeof query.advances === "string")
+    return (
+      <WorkspaceShell section="customers" {...access.session}>
+        <div className="workspace-heading">
+          <h1>{profile.displayName} · Advances</h1>
+        </div>
+        <Advances
+          id={id}
+          access={access}
+          page={query.advances}
+          archived={!!profile.archivedAt}
+          result={typeof query.result === "string" ? query.result : undefined}
+        />
+      </WorkspaceShell>
+    );
+  const canCare = access.session.capabilities.includes("customers:care");
+  if (profile && canCare && typeof query.care === "string")
+    return (
+      <WorkspaceShell section="customers" {...access.session}>
+        <div className="workspace-heading customer-heading">
+          <h1>{profile.displayName}</h1>
+          {profile.archivedAt && <p>Archived · Read only</p>}
+        </div>
+        <CustomerCare
+          key={profile.revision}
+          id={id}
+          page={query.care}
+          result={typeof query.result === "string" ? query.result : undefined}
+          access={access}
+        />
+      </WorkspaceShell>
+    );
   const error = customerError(query.error);
   const draft =
     profile && !profile.archivedAt && query.error === "fields"
@@ -69,6 +144,51 @@ export default async function CustomerDetails({
           <h1>{profile?.displayName ?? "Customer profile"}</h1>
           {profile?.archivedAt && <p>Archived customer profile</p>}
         </div>
+        {profile && !profile.archivedAt && (
+          <Link
+            className="customer-link"
+            href={path + "?messages=1"}
+            prefetch={false}
+          >
+            Appointment messages
+          </Link>
+        )}
+        {canAdvance && profile && (
+          <Link
+            href={path + "?rewards=1"}
+            className="customer-link"
+            prefetch={false}
+          >
+            Vouchers and loyalty
+          </Link>
+        )}
+        {canAdvance && profile && (
+          <Link
+            href={path + "?packages=1"}
+            className="customer-link"
+            prefetch={false}
+          >
+            Packages and memberships
+          </Link>
+        )}
+        {canAdvance && profile && (
+          <Link
+            className="customer-link"
+            href={path + "?advances=1"}
+            prefetch={false}
+          >
+            Customer advances
+          </Link>
+        )}
+        {canCare && profile && (
+          <Link
+            href={path + "?care=1"}
+            prefetch={false}
+            className="customer-link"
+          >
+            Private care record
+          </Link>
+        )}
       </div>
       {error && profile && (
         <p className="workspace-notice workspace-error" role="alert">

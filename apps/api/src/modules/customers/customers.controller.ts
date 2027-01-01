@@ -12,6 +12,8 @@ import {
 import { RequireCapability } from '../../auth/access';
 import { authenticatedSession, type AuthRequest } from '../../auth/auth.guard';
 import {
+  parseCare,
+  carePage,
   parseCustomerArchive,
   parseCustomerCreate,
   parseCustomerId,
@@ -38,6 +40,36 @@ export class CustomersController {
     return this.customers.create(
       parseCustomerCreate(body),
       authenticatedSession(request).user.id,
+    );
+  }
+
+  @Get(':id/care')
+  @RequireCapability('customers:care')
+  @Header('Cache-Control', 'no-store')
+  care(
+    @Param('id') id: string,
+    @Req() request: AuthRequest,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.customers.care(
+      parseCustomerId(id),
+      authenticatedSession(request).user.id,
+      carePage(query),
+    );
+  }
+
+  @Post(':id/care')
+  @RequireCapability('customers:care')
+  @Header('Cache-Control', 'no-store')
+  saveCare(
+    @Param('id') id: string,
+    @Req() request: AuthRequest,
+    @Body() body: unknown,
+  ) {
+    return this.customers.saveCare(
+      parseCustomerId(id),
+      authenticatedSession(request).user.id,
+      parseCare(body),
     );
   }
 

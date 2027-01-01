@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { overrides } from '../inventory/recipes';
 import { BadRequestException } from '@nestjs/common';
 
 export function body(input: unknown, keys: string[]) {
@@ -115,6 +117,13 @@ function money(value: unknown) {
   return `${whole.replace(/^0+(?=\d)/, '')}.${fraction.padEnd(2, '0')}`;
 }
 
+export function positiveMoney(value: unknown) {
+  const amount = money(value);
+  if (amount === '0.00')
+    throw new BadRequestException('Use positive payment amounts');
+  return amount;
+}
+
 export function payment(input: unknown): {
   method: 'CASH' | 'CARD' | 'BANK_TRANSFER';
   amount: string;
@@ -129,9 +138,7 @@ export function payment(input: unknown): {
   } = body(input, ['method', 'amount', 'cashTendered', 'reference']);
   if (method !== 'CASH' && method !== 'CARD' && method !== 'BANK_TRANSFER')
     throw new BadRequestException('Choose a supported payment method');
-  const amount = money(value);
-  if (amount === '0.00')
-    throw new BadRequestException('Use positive payment amounts');
+  const amount = positiveMoney(value);
   if (method === 'CASH') {
     if (reference !== undefined)
       throw new BadRequestException('Cash uses a tendered amount');
@@ -160,19 +167,89 @@ export function readSalePost(input: unknown) {
     'requestId',
     'revision',
     'payments',
+    'advance',
+    'voucher',
+    'points',
+    'redemption',
+    'materials',
     'taxPolicyId',
   ]);
   if (!Array.isArray(data.payments) || data.payments.length > 3)
     throw new BadRequestException('Enter up to three payment methods');
-  const payments = data.payments
+  const payments: (
+    | ReturnType<typeof payment>
+    | {
+        method: 'ADVANCE' | 'VOUCHER' | 'POINTS';
+        amount: string;
+        reference: string;
+        cashTendered: null;
+      }
+  )[] = data.payments
     .map(payment)
     .sort((a, b) => a.method.localeCompare(b.method));
+  let redemption:
+    { passId: string; lineId: string; bonus: boolean } | undefined;
+  if (data.redemption !== undefined) {
+    const r = body(data.redemption, ['passId', 'lineId', 'bonus']);
+    if (typeof r.bonus !== 'boolean' || data.advance !== undefined)
+      throw new BadRequestException('Check package selection');
+    redemption = {
+      passId: checkoutId(r.passId),
+      lineId: checkoutId(r.lineId),
+      bonus: r.bonus,
+    };
+  }
+  if (data.advance !== undefined) {
+    const amount = money(data.advance);
+    if (amount === '0.00')
+      throw new BadRequestException('Use a positive advance');
+    payments.push({
+      method: 'ADVANCE',
+      amount,
+      reference: 'ADVANCE',
+      cashTendered: null,
+    });
+  }
+  let voucherDigest: string | undefined;
+  if (data.voucher !== undefined) {
+    const { code, amount } = body(data.voucher, ['code', 'amount']);
+    if (typeof code !== 'string' || !/^[A-Fa-f0-9]{32}$/.test(code))
+      throw new BadRequestException('Invalid voucher');
+    voucherDigest = createHash('sha256')
+      .update(code.toUpperCase())
+      .digest('hex');
+    payments.push({
+      method: 'VOUCHER',
+      reference: 'VOUCHER',
+      amount: positiveMoney(amount),
+      cashTendered: null,
+    });
+  }
+  if (data.points !== undefined) {
+    if (
+      typeof data.points !== 'string' ||
+      !/^[1-9][0-9]{0,13}$/.test(data.points)
+    )
+      throw new BadRequestException('Use whole points');
+    const digits = data.points.padStart(3, '0');
+    payments.push({
+      method: 'POINTS',
+      reference: 'POINTS',
+      amount: digits.slice(0, -2) + '.' + digits.slice(-2),
+      cashTendered: null,
+    });
+  }
   if (new Set(payments.map(({ method }) => method)).size !== payments.length)
     throw new BadRequestException('Enter one amount per payment method');
   return {
     requestId: checkoutId(data.requestId),
     revision: revision(data.revision),
     payments,
+    ...(voucherDigest ? { voucherDigest } : {}),
+    ...(redemption ? { redemption } : {}),
+    ...(data.materials === undefined
+      ? {}
+      : { materials: overrides(data.materials) }),
     ...(data.taxPolicyId == null
       ? {}
       : { taxPolicyId: checkoutId(data.taxPolicyId) }),

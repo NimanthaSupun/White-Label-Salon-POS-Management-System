@@ -1,3 +1,4 @@
+import { EmptyState } from "@/features/workspace/empty-state";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -130,13 +131,13 @@ export default async function SupplierDirectory({
                 ))}
               </ul>
             ) : (
-              <p className="catalog-muted">
+              <EmptyState kind="suppliers">
                 {term
                   ? "No suppliers match your search."
                   : page > 1
                     ? "No suppliers on this page."
                     : `No ${status} suppliers yet.`}
-              </p>
+              </EmptyState>
             )}
             {(page > 1 || result.data.hasNext) && (
               <nav className="catalog-pagination" aria-label="Supplier pages">

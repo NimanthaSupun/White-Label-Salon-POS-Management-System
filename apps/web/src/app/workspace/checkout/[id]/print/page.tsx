@@ -103,16 +103,22 @@ function ReceiptPaper({ receipt }: { receipt: PrintableReceipt }) {
 
       <section className="thermal-section" aria-labelledby="thermal-payments">
         <h3 id="thermal-payments">Payments</h3>
+        {receipt.earnedPoints && <p>Points earned · {receipt.earnedPoints}</p>}
         {payments.length ? (
           <ul className="thermal-items">
             {payments.map((payment) => (
               <li key={payment.method}>
                 <div className="thermal-row">
                   <span>
-                    {
-                      tenders.find(({ method }) => method === payment.method)
-                        ?.label
-                    }
+                    {payment.method === "VOUCHER"
+                      ? "Gift voucher"
+                      : payment.method === "POINTS"
+                        ? "Loyalty points"
+                        : payment.method === "ADVANCE"
+                          ? "Advance applied"
+                          : tenders.find(
+                              ({ method }) => method === payment.method,
+                            )?.label}
                   </span>
                   <span>{format(payment.amount)}</span>
                 </div>

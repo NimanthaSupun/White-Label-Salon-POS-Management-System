@@ -1,3 +1,4 @@
+import { EmptyState } from "@/features/workspace/empty-state";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -143,13 +144,13 @@ export default async function CustomersDirectory({
                 ))}
               </ul>
             ) : (
-              <p className="customer-muted">
+              <EmptyState kind="customers">
                 {search
                   ? "No customers match your search."
                   : page > 1
                     ? "No customers on this page."
                     : `No ${status} customer profiles yet.`}
-              </p>
+              </EmptyState>
             )}
             {(page > 1 || result.data.hasNext) && (
               <nav

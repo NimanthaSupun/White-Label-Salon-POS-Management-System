@@ -1,3 +1,4 @@
+import { EntryAccess, type Account } from "./entry-access";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -35,6 +36,7 @@ const tabs = {
   daily: "Daily report",
   expenses: "Expenses",
   categories: "Categories",
+  access: "Expense permissions",
   drawer: "Cash drawer",
 };
 const messages = new Map(
@@ -62,7 +64,10 @@ export default async function Finance({
   if (!session.capabilities.includes("finance:manage")) redirect("/workspace");
   const q = await searchParams;
   const view =
-    q.view === "expenses" || q.view === "categories" || q.view === "drawer"
+    q.view === "access" ||
+    q.view === "expenses" ||
+    q.view === "categories" ||
+    q.view === "drawer"
       ? q.view
       : "daily";
   const id = typeof q.id === "string" ? q.id : "",
@@ -84,17 +89,19 @@ export default async function Finance({
   }
   const [response, cats] = await Promise.all([
     sessionApiRequest(
-      view === "daily"
-        ? `reconciliation/daily?${params}`
-        : view === "drawer"
-          ? id
-            ? `cash-sessions/${id}`
-            : `cash-sessions?${params}`
-          : view === "categories" || id === "new"
-            ? "expense-categories"
-            : id
-              ? `expenses/${id}`
-              : `expenses?${params}`,
+      view === "access"
+        ? "expense-entry"
+        : view === "daily"
+          ? `reconciliation/daily?${params}`
+          : view === "drawer"
+            ? id
+              ? `cash-sessions/${id}`
+              : `cash-sessions?${params}`
+            : view === "categories" || id === "new"
+              ? "expense-categories"
+              : id
+                ? `expenses/${id}`
+                : `expenses?${params}`,
       req,
     ),
     view === "expenses" && id !== "new"
@@ -143,6 +150,8 @@ export default async function Finance({
             Check the record or selected dates.{" "}
             <Link href={path + "?view=" + view}>Reset</Link>
           </p>
+        ) : view === "access" ? (
+          <EntryAccess accounts={data as Account[]} />
         ) : view === "daily" ? (
           <Daily data={data as Report} />
         ) : view === "categories" ? (

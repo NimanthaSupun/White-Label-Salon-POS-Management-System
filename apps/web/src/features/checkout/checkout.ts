@@ -16,7 +16,8 @@ export const tenders = [
   },
 ] as const;
 export const paymentAmountPattern = "[0-9]{1,12}([.][0-9]{1,2})?";
-type PaymentMethod = (typeof tenders)[number]["method"];
+type PaymentMethod =
+  "VOUCHER" | "POINTS" | "ADVANCE" | (typeof tenders)[number]["method"];
 export type PaymentAttempt = {
   revision: string;
   requestId: string;
@@ -53,6 +54,7 @@ type TaxSummary = {
   excluding: string | null;
 };
 export type PrintableReceipt = ReceiptAmounts & {
+  earnedPoints?: string;
   tax?: TaxSummary;
   salon: {
     businessName: string;
@@ -105,6 +107,7 @@ export type CheckoutLine = {
   lineTotal: string | null;
 };
 export type CheckoutDraft = CheckoutSummary & {
+  earnedPoints?: string;
   taxPolicyId: string | null;
   taxIssue: string | null;
   tax: TaxSummary;
@@ -192,8 +195,10 @@ const errors: Readonly<Record<string, string>> = {
     "This request was already used. Review the draft before trying again.",
   checkout_incomplete:
     "Add items and finish pricing the cart before taking payment.",
+  checkout_materials:
+    "Check the service recipe and unexpired back-bar stock with the owner. Re-enter any actual usage before retrying.",
   checkout_stock:
-    "There isn’t enough retail stock to post this sale. Review the cart and stock levels.",
+    "There isn’t enough unexpired retail stock to post this sale. Review the cart and stock levels.",
   checkout_retail_changed:
     "A retail item changed. Review the cart before taking payment.",
   payment_fields:
@@ -201,6 +206,12 @@ const errors: Readonly<Record<string, string>> = {
   payment_save:
     "Couldn’t confirm the sale. Check this checkout before collecting any further payment.",
   payment_cash: "Cash received must cover the cash portion of the sale.",
+  package_changed:
+    "Session availability changed. Review the customer’s package and try again.",
+  points_balance: "Review the customer's available points and amount due.",
+  voucher_invalid: "Check the gift code, validity and available amount.",
+  advance_balance:
+    "Customer credit changed. Review the available balance and payment amounts.",
   payment_balance: "The payment amounts must add up to the sale total.",
 };
 

@@ -12,6 +12,8 @@ import {
 } from "./controls";
 const columns = [
   "collections",
+  "advances",
+  "payouts",
   "refunds",
   "voids",
   "expenses",
@@ -42,9 +44,9 @@ export function Daily({ data }: { data: Report }) {
       </form>
       <h2>Recorded movement · LKR</h2>
       <p>
-        Collections less refunds, voids and paid expenses, plus expense
-        reversals. Drawer transfers are excluded. Use the drawer tab to check
-        cash on hand.
+        Collections and new advances less payouts, refunds, voids and paid
+        expenses, plus expense reversals. Drawer transfers are excluded. Use the
+        drawer tab to check cash on hand.
       </p>
       <MovementCards totals={data.totals} />
       {data.unassigned.length > 0 && (

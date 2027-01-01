@@ -189,7 +189,30 @@ export function ReceiptLineForm({
             required
           />
         </div>
+        <div>
+          <label htmlFor="lot">Batch number (optional)</label>
+          <input
+            id="lot"
+            name="lotNumber"
+            maxLength={80}
+            defaultValue={values?.lotNumber}
+          />
+        </div>
+        <div>
+          <label htmlFor="expiry">Expiry date (optional)</label>
+          <input
+            id="expiry"
+            type="date"
+            name="expiresOn"
+            min={receipt.receivedOn}
+            defaultValue={values?.expiresOn}
+          />
+        </div>
       </div>
+      <p className="catalog-muted">
+        Enter a separate line for each batch. Stock without an expiry date is
+        picked last.
+      </p>
       <SaveButton label="Add line" />
     </form>
   );

@@ -275,6 +275,7 @@ describe('Authentication (e2e)', () => {
           'staff:manage',
           'customers:manage',
           'customers:archive',
+          'customers:care',
           'catalog:read',
           'catalog:manage',
           'suppliers:read',

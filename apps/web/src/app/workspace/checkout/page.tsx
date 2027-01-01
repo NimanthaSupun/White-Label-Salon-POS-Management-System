@@ -1,3 +1,4 @@
+import { EmptyState } from "@/features/workspace/empty-state";
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -116,11 +117,11 @@ export default async function CheckoutList({
                 ))}
               </ul>
             ) : (
-              <p>
+              <EmptyState kind="checkout">
                 {posted
                   ? "No posted sales on this page."
                   : "No checkout drafts on this page."}
-              </p>
+              </EmptyState>
             )}
             {(page > 1 || result.data.hasNext) && (
               <nav className="catalog-pagination" aria-label="Checkout pages">

@@ -60,7 +60,7 @@ async function save(
     redirect(`${receivingPath}/${result.id}?${query}`);
   }
   const code =
-    response?.status === 400
+    response?.status === 400 && result?.code !== "receipt_expired"
       ? "fields"
       : receiptError(result?.code)
         ? (result.code as string)
@@ -127,6 +127,8 @@ export async function addReceiptLine(
     "productId",
     "quantity",
     "unitCost",
+    "lotNumber",
+    "expiresOn",
     "requestId",
   ]);
   if (!values) redirect(`${receivingPath}/${id}?error=fields`);

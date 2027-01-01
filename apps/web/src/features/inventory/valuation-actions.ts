@@ -9,13 +9,26 @@ export async function postStock(
   productId: string,
   revision: string,
   requestId: string,
-  operation: "counts" | "adjustments" | "opening-valuations",
+  operation:
+    | "internal-adjustments"
+    | "internal-counts"
+    | "transfers"
+    | "counts"
+    | "adjustments"
+    | "opening-valuations",
   form: FormData,
 ) {
   if (
     !inventoryIdPattern.test(productId) ||
     !inventoryIdPattern.test(requestId) ||
-    !["counts", "adjustments", "opening-valuations"].includes(operation)
+    ![
+      "internal-adjustments",
+      "internal-counts",
+      "transfers",
+      "counts",
+      "adjustments",
+      "opening-valuations",
+    ].includes(operation)
   )
     notFound();
   const access = await inventoryAccess();
@@ -24,14 +37,22 @@ export async function postStock(
   const path = `${stockPath}/valuation?productId=${productId}`;
   const unitCost = form.get("unitCost") || undefined;
   const fields =
-    operation === "counts"
-      ? { countedQuantity: form.get("quantity"), unitCost }
-      : operation === "adjustments"
-        ? { kind: form.get("kind"), quantity: form.get("quantity"), unitCost }
-        : {
-            totalValue: form.get("totalValue"),
-            evidence: form.get("evidence"),
-          };
+    operation === "transfers"
+      ? {
+          direction: form.get("direction"),
+          quantity: form.get("quantity"),
+          internalUnit: form.get("internalUnit"),
+          factor: form.get("factor"),
+          confirmed: form.has("confirmed"),
+        }
+      : operation === "counts" || operation === "internal-counts"
+        ? { countedQuantity: form.get("quantity"), unitCost }
+        : operation === "adjustments" || operation === "internal-adjustments"
+          ? { kind: form.get("kind"), quantity: form.get("quantity"), unitCost }
+          : {
+              totalValue: form.get("totalValue"),
+              evidence: form.get("evidence"),
+            };
   const response = await sessionApiRequest(
     `stock/${operation}`,
     access.request,
@@ -53,6 +74,7 @@ export async function postStock(
   }
   redirect(
     path +
+      (operation === "transfers" ? "&transfer=1" : "") +
       "&error=" +
       (response?.status === 409
         ? "changed"

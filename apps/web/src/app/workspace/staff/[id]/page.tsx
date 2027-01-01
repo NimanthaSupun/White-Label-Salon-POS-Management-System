@@ -64,6 +64,21 @@ export default async function StaffDetails({
           </p>
         )}
       </div>
+      {profile && (
+        <Link className="staff-link staff-back" href={path + "/attendance"}>
+          Attendance and leave
+        </Link>
+      )}
+      {profile && access.session.capabilities.includes("finance:manage") && (
+        <Link className="staff-link staff-back" href={path + "/debts"}>
+          Salary advances and loans
+        </Link>
+      )}
+      {profile && access.session.capabilities.includes("finance:manage") && (
+        <Link className="staff-link staff-back" href={path + "/payroll"}>
+          Payroll review
+        </Link>
+      )}
       {query.saved === "1" && profile && (
         <p className="workspace-notice" role="status">
           Staff profile saved.

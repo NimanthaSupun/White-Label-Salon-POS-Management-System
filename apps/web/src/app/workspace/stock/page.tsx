@@ -1,3 +1,4 @@
+import { EmptyState } from "@/features/workspace/empty-state";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { checkoutPath } from "@/features/checkout/checkout";
@@ -140,15 +141,39 @@ export default async function Stock({
                       </div>
                       <div>
                         <strong>
+                          {movement.kind === "TRANSFER" &&
+                            (movement.quantity.startsWith("-")
+                              ? "To back bar · "
+                              : "From back bar · ")}
+                          {movement.kind === "SUPPLIER_RETURN" &&
+                            "Supplier return · "}
                           {movement.kind === "RETURN" && "Returned · "}
-                          {["GAIN", "LOSS", "DAMAGE", "COUNT"].includes(
-                            movement.kind,
-                          ) && movement.kind + " · "}
+                          {[
+                            "GAIN",
+                            "LOSS",
+                            "DAMAGE",
+                            "SPOILAGE",
+                            "WASTE",
+                            "COUNT",
+                          ].includes(movement.kind) && movement.kind + " · "}
                           {movement.quantity.startsWith("-") ? "" : "+"}
                           {movement.quantity} {movement.unit}
                         </strong>
                         <p className="catalog-muted">
                           {salonTime.format(new Date(movement.occurredAt))}
+                          {movement.lots.map((lot, i) => (
+                            <span
+                              style={{
+                                display: "block",
+                                overflowWrap: "anywhere",
+                              }}
+                              key={i}
+                            >
+                              Batch {lot.lotNumber ?? "unknown"} · Expiry{" "}
+                              {lot.expiresOn ?? "unknown"} · {lot.quantity}{" "}
+                              {movement.unit}
+                            </span>
+                          ))}
                         </p>
                       </div>
                       {movement.receiptId && (
@@ -176,11 +201,11 @@ export default async function Stock({
                   ))}
                 </ul>
               ) : (
-                <p>
+                <EmptyState kind="stock">
                   {page > 1
                     ? "No stock movements on this page."
                     : "No stock movements yet."}
-                </p>
+                </EmptyState>
               )}
               {(page > 1 || data.hasNext) && (
                 <nav

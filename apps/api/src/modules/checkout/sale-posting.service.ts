@@ -1,3 +1,6 @@
+import { prepareReward } from './rewards';
+import { eligible } from './packages';
+import { prepareUsage } from '../inventory/recipes';
 import { enableCostSnapshots } from '../inventory/cost-policy';
 import { calculateTax, currentPolicy } from './tax';
 import { createHash } from 'node:crypto';
@@ -22,6 +25,7 @@ import {
   PricingError,
 } from './sale-amounts';
 
+import { creditBalance } from './advances';
 const select = {
   id: true,
   status: true,
@@ -96,6 +100,9 @@ export class SalePostingService {
         JSON.stringify({
           revision: input.revision,
           payments: input.payments,
+          redemption: input.redemption,
+          voucherDigest: input.voucherDigest,
+          materials: input.materials,
           taxPolicyId: input.taxPolicyId,
         }),
       )
@@ -114,6 +121,8 @@ export class SalePostingService {
             draft.lines.some((line) => line.itemDiscountKind !== null);
           if (
             !hasCapability(actor.role, 'checkout:post') ||
+            (!!input.materials?.length &&
+              !hasCapability(actor.role, 'inventory:valuation')) ||
             (discounted && !hasCapability(actor.role, 'checkout:discount'))
           )
             throw new ForbiddenException('You cannot post this sale');
@@ -130,7 +139,7 @@ export class SalePostingService {
               'checkout_stale',
               'The draft changed. Review it before posting',
             );
-          const priced = calculateSaleAmounts(
+          let priced = calculateSaleAmounts(
             draft.lines.map((line) => ({
               ...line,
               itemDiscount: itemInput(line),
@@ -160,11 +169,56 @@ export class SalePostingService {
             );
           await tx.$executeRaw`LOCK TABLE tax_policies IN SHARE MODE`;
           await tx.$executeRaw`LOCK TABLE commission_rules IN SHARE MODE`;
-          if (input.payments.some((p) => p.method === 'CASH'))
+          const advance = input.payments.find((p) => p.method === 'ADVANCE');
+          if (
+            draft.customerId ||
+            input.voucherDigest ||
+            input.redemption ||
+            advance ||
+            input.payments.some((p) => p.method === 'CASH')
+          )
             await tx.$executeRaw`LOCK TABLE cash_sessions IN SHARE ROW EXCLUSIVE MODE`;
           const postedAt = new Date(
             Math.max(Date.now(), draft.updatedAt.getTime() + 1),
           );
+          const payments = [...input.payments];
+          const request = input.redemption;
+          const use =
+            request && draft.customerId && !discounted
+              ? (
+                  await eligible(tx, draft.customerId, draft.lines, postedAt)
+                ).find(
+                  (o) =>
+                    o.passId === request.passId &&
+                    o.lineId === request.lineId &&
+                    o.bonus === request.bonus,
+                )
+              : undefined;
+          if (request && !use)
+            throw conflict(
+              'package_changed',
+              'Review customer package availability',
+            );
+          if (use?.bonus) {
+            priced = calculateSaleAmounts(
+              draft.lines.map((line) => ({
+                ...line,
+                unitPrice:
+                  line.id === use.lineId
+                    ? new Prisma.Decimal(0)
+                    : line.unitPrice,
+                itemDiscount: null,
+              })),
+              null,
+            );
+          } else if (use) {
+            payments.push({
+              method: 'ADVANCE',
+              amount: use.amount,
+              reference: 'PACKAGE',
+              cashTendered: null,
+            });
+          }
           const policy = await currentPolicy(tx, postedAt);
           if (policy?.id !== input.taxPolicyId)
             throw conflict('checkout_stale', 'Review the updated tax policy');
@@ -178,17 +232,40 @@ export class SalePostingService {
           if (tax.issue)
             throw conflict(tax.issue, 'Review tax settings and totals');
           const total = tax.total;
-          checkPayments(total, input.payments);
+          checkPayments(total, payments);
+          const reward = await prepareReward(
+            tx,
+            draft.customerId,
+            input,
+            postedAt,
+            total.minus(tax.taxAmount),
+          );
+          if (
+            advance &&
+            (!draft.customerId ||
+              (await creditBalance(tx, draft.customerId)).lt(advance.amount))
+          )
+            throw conflict('advance_balance', 'Insufficient customer advance');
           await this.verifyServices(tx, draft);
           const customer = await this.snapshotCustomer(tx, draft);
           const people = await this.snapshotStaff(tx, draft);
-          const locationId = await this.checkStock(tx, draft);
+          const usage = await prepareUsage(
+            tx,
+            draft.lines,
+            postedAt,
+            actor.id,
+            input.materials,
+          );
+          const locationId = await this.checkStock(tx, draft, postedAt);
 
           for (const [index, line] of draft.lines.entries()) {
             await tx.saleLine.update({
               where: { id: line.id },
               data: {
                 ...tax.snapshots[index],
+                ...(use?.bonus && use.lineId === line.id
+                  ? { unitPrice: 0 }
+                  : {}),
                 stockLocationId: line.productId ? locationId : null,
                 staffNameSnapshot: line.staffId
                   ? people.get(line.staffId)
@@ -203,6 +280,7 @@ export class SalePostingService {
             where: { id },
             data: {
               status: 'POSTED',
+              itemDiscountTotal: priced.itemDiscountTotal,
               taxPolicyId: policy?.id,
               taxAmount: tax.taxAmount,
               taxAdded: tax.taxAdded,
@@ -216,14 +294,27 @@ export class SalePostingService {
               postRequestHash: digest,
             },
           });
-          if (input.payments.length)
+          if (reward)
+            await tx.saleReward.create({ data: { saleId: id, ...reward } });
+          if (use)
+            await tx.passUse.create({
+              data: {
+                lineId: use.lineId,
+                passId: use.passId,
+                bonus: use.bonus,
+                amount: use.amount,
+                originalPrice: use.originalPrice,
+              },
+            });
+          if (payments.length)
             await tx.payment.createMany({
-              data: input.payments.map((payment) => ({
+              data: payments.map((payment) => ({
                 ...payment,
                 saleId: id,
               })),
             });
-          if (locationId) await enableCostSnapshots(tx);
+          if (locationId || usage.length) await enableCostSnapshots(tx);
+          if (usage.length) await tx.stockMovement.createMany({ data: usage });
           if (locationId)
             await tx.stockMovement.createMany({
               data: draft.lines.flatMap((line) =>
@@ -258,7 +349,9 @@ export class SalePostingService {
                 billDiscountAmount: priced.billDiscountAmount.toFixed(2),
                 totalDiscount: priced.totalDiscount.toFixed(2),
                 total: total.toFixed(2),
-                methods: input.payments.map(({ method }) => method),
+                ...(usage.length ? { materialEntries: usage.length } : {}),
+                ...(use ? { passId: use.passId, bonus: use.bonus } : {}),
+                methods: payments.map(({ method }) => method),
               },
             },
           });
@@ -394,7 +487,11 @@ export class SalePostingService {
     return new Map(rows.map(({ id, name }) => [id, name]));
   }
 
-  private async checkStock(tx: Prisma.TransactionClient, draft: Draft) {
+  private async checkStock(
+    tx: Prisma.TransactionClient,
+    draft: Draft,
+    postedAt: Date,
+  ) {
     const products = ids(draft.lines.map((line) => line.productId));
     if (!products.length) return null;
     const items = await tx.$queryRaw<
@@ -423,13 +520,18 @@ export class SalePostingService {
         'Retail stock location is unavailable',
       );
 
-    const stock = await tx.stockMovement.groupBy({
-      by: ['productId'],
-      where: { locationId: location.id, productId: { in: products } },
-      _sum: { quantityDelta: true },
-    });
+    const stock = await tx.$queryRaw<
+      { productId: string; quantity: Prisma.Decimal }[]
+    >`
+      SELECT product_id "productId", sum(quantity) quantity
+      FROM lot_balances
+      WHERE location_id = ${location.id}::uuid
+        AND product_id IN (${uuidList(products)})
+        AND (expires_on IS NULL OR expires_on >= (${postedAt}::timestamptz AT TIME ZONE 'Asia/Colombo')::date)
+      GROUP BY product_id
+    `;
     const available = new Map(
-      stock.map((row) => [row.productId, row._sum.quantityDelta]),
+      stock.map((row) => [row.productId, row.quantity]),
     );
     const required = new Map<string, Prisma.Decimal>();
     for (const line of draft.lines) {

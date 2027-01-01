@@ -48,37 +48,45 @@ enum SalonRole {
 }
 
 model User {
-  expenseDrafts            Expense[]                  @relation("ExpenseCreator")
-  postedExpenses           Expense[]                  @relation("ExpensePoster")
+  expenseEntry Boolean @default(false) @map("expense_entry")
+  expenseRejections ExpenseRejection[]
+  advances CustomerAdvance[]
+  paymentCorrections       SupplierPaymentCorrection[]
+  recipes                  IngredientVersion[]
+  stockTransfers           StockTransfer[]
+  supplierApprovals        SupplierInvoice[]
+  supplierSettlements      SupplierSettlement[]
+  expenseDrafts            Expense[]                   @relation("ExpenseCreator")
+  postedExpenses           Expense[]                   @relation("ExpensePoster")
   expenseCorrections       ExpenseReversal[]
-  openedSessions           CashSession[]              @relation("DrawerOpener")
-  closedSessions           CashSession[]              @relation("DrawerCloser")
+  openedSessions           CashSession[]               @relation("DrawerOpener")
+  closedSessions           CashSession[]               @relation("DrawerCloser")
   cashMovements            CashMovement[]
   financeRequests          FinanceRequest[]
   commissionRules          CommissionRule[]
   stockChanges             StockChange[]
   reversals                SaleReversal[]
   abandonments             DraftAbandonment[]
-  id                       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email                    String                     @unique @db.VarChar(254)
+  id                       String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                    String                      @unique @db.VarChar(254)
   passwordHash             String
   role                     SalonRole
-  disabledAt               DateTime?                  @db.Timestamptz(3)
-  createdAt                DateTime                   @default(now()) @db.Timestamptz(3)
-  updatedAt                DateTime                   @default(now()) @updatedAt @db.Timestamptz(3)
+  disabledAt               DateTime?                   @db.Timestamptz(3)
+  createdAt                DateTime                    @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime                    @default(now()) @updatedAt @db.Timestamptz(3)
   sessions                 Session[]
   auditEvents              AuditEvent[]
   staff                    Staff?
   createdAppointments      Appointment[]
   appointmentStatusChanges AppointmentStatusHistory[]
   appointmentReschedules   AppointmentReschedule[]
-  createdGoodsReceipts     GoodsReceipt[]             @relation("GoodsReceiptCreator")
-  postedGoodsReceipts      GoodsReceipt[]             @relation("GoodsReceiptPoster")
+  createdGoodsReceipts     GoodsReceipt[]              @relation("GoodsReceiptCreator")
+  postedGoodsReceipts      GoodsReceipt[]              @relation("GoodsReceiptPoster")
   stockMovements           StockMovement[]
   checkoutDrafts           Sale[]
-  postedSales              Sale[]                     @relation("SalePoster")
-  billDiscounts            Sale[]                     @relation("BillDiscountAuthor")
-  itemDiscounts            SaleLine[]                 @relation("ItemDiscountAuthor")
+  postedSales              Sale[]                      @relation("SalePoster")
+  billDiscounts            Sale[]                      @relation("BillDiscountAuthor")
+  itemDiscounts            SaleLine[]                  @relation("ItemDiscountAuthor")
 
   @@map("users")
 }
@@ -128,6 +136,10 @@ model StaffGrade {
 }
 
 model Staff {
+  salaryTerms SalaryTerm[]
+  payrollDrafts PayrollDraft[]
+  debtEntries StaffDebtEntry[]
+  attendance AttendanceEvent[]
   commissionRules         CommissionRule[]
   commissionEntries       CommissionEntry[]
   id                      String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -154,7 +166,33 @@ model Staff {
   @@map("staff")
 }
 
+model CustomerCare {
+  customerId String @id @map("customer_id") @db.Uuid
+  birthDate DateTime? @map("birth_date") @db.Date
+  allergies String? @db.VarChar(1000)
+  skinNotes String? @map("skin_notes") @db.VarChar(1000)
+  consentAt DateTime @map("consent_at") @db.Timestamptz(3)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@map("customer_care")
+}
+
+model TreatmentRecord {
+  lineId String @id @map("line_id") @db.Uuid
+  formula String? @db.VarChar(1000)
+  colourCode String? @map("colour_code") @db.VarChar(100)
+  notes String? @db.VarChar(1500)
+  consentAt DateTime @map("consent_at") @db.Timestamptz(3)
+  line AppointmentService @relation(fields: [lineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@map("treatment_records")
+}
+
 model Customer {
+  messageChannel String? @map("message_channel")
+  messageRevision Int @default(0) @map("message_revision")
+  vouchers GiftVoucher[]
+  passes CustomerPass[]
+  advances CustomerAdvance[]
+  care CustomerCare?
   id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   displayName     String        @map("display_name") @db.VarChar(160)
   phone           String?       @db.VarChar(32)
@@ -191,6 +229,8 @@ model ServiceCategory {
 }
 
 model Service {
+  plans PackagePlan[]
+  recipes             IngredientVersion[]
   commissionRules     CommissionRule[]
   id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   categoryId          String               @map("category_id") @db.Uuid
@@ -225,21 +265,24 @@ model ProductCategory {
 }
 
 model Product {
+  recipes         IngredientVersion[]
+  lots            ProductLot[]
+  stockTransfers  StockTransfer[]
   commissionRules CommissionRule[]
   stockChanges    StockChange[]
   balances        StockBalance[]
-  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  categoryId      String?            @map("category_id") @db.Uuid
-  sku             String             @db.VarChar(48)
-  barcode         String?            @unique(map: "products_barcode_key") @db.VarChar(64)
-  name            String             @db.VarChar(160)
-  unit            String             @db.VarChar(24)
-  sellingPrice    Decimal            @map("selling_price") @db.Decimal(14, 2)
-  reorderLevel    Decimal            @default(0) @map("reorder_level") @db.Decimal(14, 3)
-  active          Boolean            @default(true)
-  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  category        ProductCategory?   @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId      String?             @map("category_id") @db.Uuid
+  sku             String              @db.VarChar(48)
+  barcode         String?             @unique(map: "products_barcode_key") @db.VarChar(64)
+  name            String              @db.VarChar(160)
+  unit            String              @db.VarChar(24)
+  sellingPrice    Decimal             @map("selling_price") @db.Decimal(14, 2)
+  reorderLevel    Decimal             @default(0) @map("reorder_level") @db.Decimal(14, 3)
+  active          Boolean             @default(true)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  category        ProductCategory?    @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   receiptLines    GoodsReceiptLine[]
   saleLines       SaleLine[]
 
@@ -249,14 +292,15 @@ model Product {
 }
 
 model Supplier {
-  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name          String         @db.VarChar(160)
-  phone         String?        @db.VarChar(32)
-  email         String?        @db.VarChar(254)
-  address       String?        @db.VarChar(500)
-  archivedAt    DateTime?      @map("archived_at") @db.Timestamptz(3)
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  invoices      SupplierInvoice[]
+  id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String            @db.VarChar(160)
+  phone         String?           @db.VarChar(32)
+  email         String?           @db.VarChar(254)
+  address       String?           @db.VarChar(500)
+  archivedAt    DateTime?         @map("archived_at") @db.Timestamptz(3)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   goodsReceipts GoodsReceipt[]
 
   @@index([archivedAt, name, id], map: "suppliers_status_name_idx")
@@ -271,6 +315,7 @@ enum GoodsReceiptStatus {
 }
 
 model StockLocation {
+  openingLots  ProductLot[]
   stockChanges StockChange[]
   balances     StockBalance[]
   id           String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -286,6 +331,7 @@ model StockLocation {
 }
 
 model GoodsReceipt {
+  invoice              SupplierInvoice?
   id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   supplierId           String             @map("supplier_id") @db.Uuid
   supplierReference    String?            @map("supplier_reference") @db.VarChar(100)
@@ -311,20 +357,23 @@ model GoodsReceipt {
 }
 
 model GoodsReceiptLine {
-  id                   String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  receiptId            String         @map("receipt_id") @db.Uuid
-  lineNumber           Int            @map("line_number")
-  productId            String         @map("product_id") @db.Uuid
-  locationId           String         @map("location_id") @db.Uuid
-  quantity             Decimal        @db.Decimal(14, 3)
-  unitCost             Decimal        @map("unit_cost") @db.Decimal(14, 2)
-  sellingPriceSnapshot Decimal        @map("selling_price_snapshot") @db.Decimal(14, 2)
-  productNameSnapshot  String         @map("product_name_snapshot") @db.VarChar(160)
-  skuSnapshot          String         @map("sku_snapshot") @db.VarChar(48)
-  unitSnapshot         String         @map("unit_snapshot") @db.VarChar(24)
-  receipt              GoodsReceipt   @relation(fields: [receiptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  product              Product        @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  location             StockLocation  @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supplierReturns      SupplierSettlement[]
+  lotNumber            String?              @map("lot_number") @db.VarChar(80)
+  expiresOn            DateTime?            @map("expires_on") @db.Date
+  id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  receiptId            String               @map("receipt_id") @db.Uuid
+  lineNumber           Int                  @map("line_number")
+  productId            String               @map("product_id") @db.Uuid
+  locationId           String               @map("location_id") @db.Uuid
+  quantity             Decimal              @db.Decimal(14, 3)
+  unitCost             Decimal              @map("unit_cost") @db.Decimal(14, 2)
+  sellingPriceSnapshot Decimal              @map("selling_price_snapshot") @db.Decimal(14, 2)
+  productNameSnapshot  String               @map("product_name_snapshot") @db.VarChar(160)
+  skuSnapshot          String               @map("sku_snapshot") @db.VarChar(48)
+  unitSnapshot         String               @map("unit_snapshot") @db.VarChar(24)
+  receipt              GoodsReceipt         @relation(fields: [receiptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  product              Product              @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  location             StockLocation        @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   movement             StockMovement?
 
   @@unique([receiptId, lineNumber])
@@ -334,28 +383,42 @@ model GoodsReceiptLine {
 }
 
 model StockMovement {
-  changeId           String?           @unique @map("change_id") @db.Uuid
-  change             StockChange?      @relation(fields: [changeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supplierCreditId   String?             @unique @map("supplier_credit_id") @db.Uuid
+  supplierCredit     SupplierSettlement? @relation(fields: [supplierCreditId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ingredientId       String?             @map("ingredient_id") @db.Uuid
+  ingredient         IngredientVersion?  @relation(fields: [ingredientId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  consumedLineId     String?             @map("consumed_line_id") @db.Uuid
+  consumedLine       SaleLine?           @relation("Usage", fields: [consumedLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  standardQuantity   Decimal?            @map("standard_quantity") @db.Decimal(14, 3)
+  usageReason        String?             @map("usage_reason") @db.VarChar(250)
+  lotAllocations     LotAllocation[]
+  createdLot         ProductLot?
+  transferId         String?             @map("transfer_id") @db.Uuid
+  transfer           StockTransfer?      @relation(fields: [transferId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  changeId           String?             @unique @map("change_id") @db.Uuid
+  change             StockChange?        @relation(fields: [changeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   cost               MovementCost?
-  returnId           String?           @unique @map("return_id") @db.Uuid
-  returned           ReversalLine?     @relation(fields: [returnId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  id                 String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  productId          String            @map("product_id") @db.Uuid
-  locationId         String            @map("location_id") @db.Uuid
-  kind               String            @default("RECEIPT") @db.VarChar(16)
-  quantityDelta      Decimal           @map("quantity_delta") @db.Decimal(14, 3)
-  valueDelta         Decimal?          @map("value_delta") @db.Decimal(20, 6)
-  goodsReceiptLineId String?           @map("goods_receipt_line_id") @db.Uuid
-  saleLineId         String?           @map("sale_line_id") @db.Uuid
-  actorUserId        String            @map("actor_user_id") @db.Uuid
-  occurredAt         DateTime          @default(now()) @map("occurred_at") @db.Timestamptz(3)
-  line               GoodsReceiptLine? @relation(fields: [goodsReceiptLineId, productId, locationId], references: [id, productId, locationId], onDelete: Restrict, onUpdate: Restrict, map: "stock_movements_receipt_origin_fkey")
-  saleLine           SaleLine?         @relation(fields: [saleLineId, productId, locationId], references: [id, productId, stockLocationId], onDelete: Restrict, onUpdate: Restrict, map: "stock_movements_sale_origin_fkey")
-  location           StockLocation     @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  actor              User              @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  returnId           String?             @unique @map("return_id") @db.Uuid
+  returned           ReversalLine?       @relation(fields: [returnId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId          String              @map("product_id") @db.Uuid
+  locationId         String              @map("location_id") @db.Uuid
+  kind               String              @default("RECEIPT") @db.VarChar(16)
+  quantityDelta      Decimal             @map("quantity_delta") @db.Decimal(14, 3)
+  valueDelta         Decimal?            @map("value_delta") @db.Decimal(20, 6)
+  goodsReceiptLineId String?             @map("goods_receipt_line_id") @db.Uuid
+  saleLineId         String?             @map("sale_line_id") @db.Uuid
+  actorUserId        String              @map("actor_user_id") @db.Uuid
+  occurredAt         DateTime            @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  line               GoodsReceiptLine?   @relation(fields: [goodsReceiptLineId, productId, locationId], references: [id, productId, locationId], onDelete: Restrict, onUpdate: Restrict, map: "stock_movements_receipt_origin_fkey")
+  saleLine           SaleLine?           @relation(fields: [saleLineId, productId, locationId], references: [id, productId, stockLocationId], onDelete: Restrict, onUpdate: Restrict, map: "stock_movements_sale_origin_fkey")
+  location           StockLocation       @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor              User                @relation(fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  @@unique([consumedLineId, productId])
   @@unique([goodsReceiptLineId, productId, locationId], map: "stock_movements_origin_key")
   @@unique([saleLineId, productId, locationId], map: "stock_movements_sale_origin_key")
+  @@unique([transferId, locationId])
   @@index([productId, locationId, occurredAt, id], map: "stock_movements_product_history_idx")
   @@index([occurredAt, id], map: "stock_movements_history_idx")
   @@map("stock_movements")
@@ -413,6 +476,7 @@ enum AppointmentSource {
 }
 
 model Appointment {
+  messages AppointmentMessage[]
   id              String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   customerId      String?                    @map("customer_id") @db.Uuid
   createdByUserId String                     @map("created_by_user_id") @db.Uuid
@@ -437,6 +501,7 @@ model Appointment {
 }
 
 model AppointmentService {
+  treatment TreatmentRecord?
   id                  String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   appointmentId       String      @map("appointment_id") @db.Uuid
   serviceId           String      @map("service_id") @db.Uuid
@@ -486,6 +551,7 @@ model TaxPolicy {
 }
 
 model Sale {
+  rewards SaleReward?
   reversals            SaleReversal[]
   abandonment          DraftAbandonment?
   taxPolicyId          String?           @map("tax_policy_id") @db.Uuid
@@ -532,6 +598,8 @@ model Sale {
 }
 
 model SaleLine {
+  passUse PassUse?
+  materials             StockMovement[]     @relation("Usage")
   commission            CommissionEntry?
   returns               ReversalLine[]
   taxClass              String?             @map("tax_class")
@@ -575,10 +643,29 @@ model SaleLine {
   @@map("sale_lines")
 }
 
+model CustomerAdvance {
+  id String @id @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  kind String @db.VarChar(10)
+  amount Decimal @db.Decimal(14,2)
+  method PaymentMethod
+  reference String? @db.VarChar(40)
+  reason String @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  customer Customer @relation(fields:[customerId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@index([customerId,createdAt])
+  @@map("customer_advances")
+}
+
 enum PaymentMethod {
   CASH
   CARD
   BANK_TRANSFER
+  ADVANCE
+  VOUCHER
+  POINTS
 
   @@map("payment_method")
 }
@@ -837,6 +924,8 @@ model ExpenseCategory {
 }
 
 model Expense {
+  submitted Boolean @default(false)
+  rejection ExpenseRejection?
   id           String             @id @db.Uuid
   categoryId   String             @map("category_id") @db.Uuid
   category     ExpenseCategory    @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -920,4 +1009,364 @@ model CashMovement {
   @@index([sessionId, occurredAt])
   @@index([businessDate])
   @@map("cash_movements")
+}
+
+model SupplierInvoice {
+  id          String               @id @db.Uuid
+  supplierId  String               @map("supplier_id") @db.Uuid
+  supplier    Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  receiptId   String               @unique @map("receipt_id") @db.Uuid
+  receipt     GoodsReceipt         @relation(fields: [receiptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reference   String               @db.VarChar(80)
+  amount      Decimal              @db.Decimal(14, 2)
+  issuedOn    DateTime             @map("issued_on") @db.Date
+  dueOn       DateTime             @map("due_on") @db.Date
+  actorId     String               @map("actor_id") @db.Uuid
+  actor       User                 @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  settlements SupplierSettlement[]
+
+  @@unique([supplierId, reference])
+  @@unique([id, supplierId])
+  @@index([supplierId, dueOn])
+  @@map("supplier_invoices")
+}
+
+model SupplierSettlement {
+  groupId        String?                    @map("group_id") @db.Uuid
+  group          SupplierPaymentGroup?      @relation(fields: [groupId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  correction     SupplierPaymentCorrection?
+  returnLineId   String?                    @map("return_line_id") @db.Uuid
+  returnLine     GoodsReceiptLine?          @relation(fields: [returnLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  returnQuantity Decimal?                   @map("return_quantity") @db.Decimal(14, 3)
+  returnReason   String?                    @map("return_reason") @db.VarChar(250)
+  movement       StockMovement?
+  id             String                     @id @db.Uuid
+  invoiceId      String                     @map("invoice_id") @db.Uuid
+  supplierId     String                     @map("supplier_id") @db.Uuid
+  invoice        SupplierInvoice            @relation(fields: [invoiceId, supplierId], references: [id, supplierId], onDelete: Restrict, onUpdate: Restrict)
+  kind           String                     @db.VarChar(12)
+  method         PaymentMethod?
+  reference      String                     @db.VarChar(80)
+  amount         Decimal                    @db.Decimal(14, 2)
+  appliedOn      DateTime                   @map("applied_on") @db.Date
+  actorId        String                     @map("actor_id") @db.Uuid
+  actor          User                       @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([groupId, invoiceId])
+  @@index([supplierId, kind, reference])
+  @@index([invoiceId, appliedOn])
+  @@map("supplier_settlements")
+}
+
+model StockTransfer {
+  id           String          @id @db.Uuid
+  productId    String          @map("product_id") @db.Uuid
+  product      Product         @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorId      String          @map("actor_id") @db.Uuid
+  actor        User            @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  direction    String
+  retailUnit   String          @map("retail_unit")
+  internalUnit String          @map("internal_unit")
+  factor       Decimal         @db.Decimal(12, 3)
+  quantity     Decimal         @db.Decimal(14, 3)
+  reason       String
+  digest       String
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  movements    StockMovement[]
+
+  @@index([productId, createdAt])
+  @@map("stock_transfers")
+}
+
+model ProductLot {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId         String          @map("product_id") @db.Uuid
+  product           Product         @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  originId          String?         @unique @map("origin_id") @db.Uuid
+  origin            StockMovement?  @relation(fields: [originId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  openingLocationId String?         @map("opening_location_id") @db.Uuid
+  openingLocation   StockLocation?  @relation(fields: [openingLocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  openingQuantity   Decimal         @default(0) @map("opening_quantity") @db.Decimal(24, 3)
+  lotNumber         String?         @map("lot_number") @db.VarChar(80)
+  expiresOn         DateTime?       @map("expires_on") @db.Date
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  allocations       LotAllocation[]
+
+  @@index([productId, expiresOn, createdAt])
+  @@map("product_lots")
+}
+
+model LotAllocation {
+  movementId String        @map("movement_id") @db.Uuid
+  movement   StockMovement @relation(fields: [movementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lotId      String        @map("lot_id") @db.Uuid
+  lot        ProductLot    @relation(fields: [lotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  quantity   Decimal       @db.Decimal(14, 3)
+
+  @@id([movementId, lotId])
+  @@index([lotId])
+  @@map("lot_allocations")
+}
+
+model IngredientVersion {
+  id          String          @id @db.Uuid
+  serviceId   String          @map("service_id") @db.Uuid
+  productId   String          @map("product_id") @db.Uuid
+  actorId     String          @map("actor_id") @db.Uuid
+  service     Service         @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  product     Product         @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor       User            @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  effectiveOn DateTime        @map("effective_on") @db.Date
+  quantity    Decimal         @db.Decimal(11, 3)
+  unit        String
+  reason      String          @db.VarChar(250)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  sequence    Int             @unique @default(autoincrement())
+  movements   StockMovement[]
+
+  @@index([serviceId, productId, effectiveOn, sequence])
+  @@map("ingredient_versions")
+}
+
+model SupplierPaymentCorrection {
+  id        String             @id @db.Uuid
+  paymentId String             @unique @map("payment_id") @db.Uuid
+  payment   SupplierSettlement @relation(fields: [paymentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorId   String             @map("actor_id") @db.Uuid
+  actor     User               @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reason    String             @db.VarChar(250)
+  replaced  Boolean
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("supplier_payment_corrections")
+}
+
+model SupplierPaymentGroup {
+  id          String               @id @db.Uuid
+  total       Decimal              @db.Decimal(14, 2)
+  allocations SupplierSettlement[]
+
+  @@map("supplier_payment_groups")
+}
+
+model PackagePlan {
+ id String @id @db.Uuid
+ serviceId String @map("service_id") @db.Uuid
+ service Service @relation(fields:[serviceId], references:[id],onDelete:Restrict,onUpdate:Restrict)
+ name String @db.VarChar(100)
+ kind String @db.VarChar(12)
+ serviceName String @map("service_name") @db.VarChar(160)
+ price Decimal @db.Decimal(14,2)
+ paid Int
+ bonus Int
+ days Int
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+ passes CustomerPass[]
+ @@map("package_plans")
+}
+
+model CustomerPass {
+ id String @id @db.Uuid
+ customerId String @map("customer_id") @db.Uuid
+ customer Customer @relation(fields:[customerId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ planId String @map("plan_id") @db.Uuid
+ plan PackagePlan @relation(fields:[planId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ issuedAt DateTime @map("issued_at") @db.Timestamptz(3)
+ expiresOn DateTime @map("expires_on") @db.Date
+ uses PassUse[]
+ cancellation PassCancellation?
+ @@index([customerId])
+ @@map("customer_passes")
+}
+
+model PassCancellation {
+ id String @id @db.Uuid
+ passId String @unique @map("pass_id") @db.Uuid
+ pass CustomerPass @relation(fields:[passId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ reason String @db.VarChar(200)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+ @@map("pass_cancellations")
+}
+
+model PassUse {
+  originalPrice Decimal @map("original_price") @db.Decimal(14,2)
+ lineId String @id @map("line_id") @db.Uuid
+ line SaleLine @relation(fields:[lineId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ passId String @map("pass_id") @db.Uuid
+ pass CustomerPass @relation(fields:[passId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ bonus Boolean
+ amount Decimal @db.Decimal(14,2)
+ @@index([passId])
+ @@map("pass_uses")
+}
+
+model GiftVoucher {
+ id String @id @db.Uuid
+ customerId String @map("customer_id") @db.Uuid
+ customer Customer @relation(fields:[customerId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ digest String @unique @db.Char(64)
+ suffix String @db.Char(4)
+ amount Decimal @db.Decimal(14,2)
+ expiresOn DateTime @map("expires_on") @db.Date
+ issuedAt DateTime @map("issued_at") @db.Timestamptz(3)
+ cancellation VoucherCancellation?
+ uses SaleReward[]
+ @@index([customerId])
+ @@map("gift_vouchers")
+}
+model VoucherCancellation {
+ id String @id @db.Uuid
+ voucherId String @unique @map("voucher_id") @db.Uuid
+ voucher GiftVoucher @relation(fields:[voucherId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ reason String @db.VarChar(200)
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+ @@map("voucher_cancellations")
+}
+model LoyaltyPolicy {
+ id String @id @db.Uuid
+ sequence BigInt @unique @default(autoincrement())
+ threshold Decimal @db.Decimal(14,2)
+ effectiveAt DateTime @map("effective_at") @db.Timestamptz(3)
+ sales SaleReward[]
+ @@map("loyalty_policies")
+}
+model SaleReward {
+ saleId String @id @map("sale_id") @db.Uuid
+ sale Sale @relation(fields:[saleId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ voucherId String? @map("voucher_id") @db.Uuid
+ voucher GiftVoucher? @relation(fields:[voucherId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ policyId String? @map("policy_id") @db.Uuid
+ policy LoyaltyPolicy? @relation(fields:[policyId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ earned BigInt
+ @@index([voucherId])
+ @@map("sale_rewards")
+}
+
+model AttendanceEvent {
+  id String @id @db.Uuid
+  staffId String @map("staff_id") @db.Uuid
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision Int
+  day DateTime @db.Date
+  kind String
+  start DateTime? @db.Timestamptz(3)
+  end DateTime? @db.Timestamptz(3)
+  digest String
+  @@unique([staffId, revision])
+  @@index([staffId, day])
+  @@map("attendance_events")
+}
+
+model StaffDebtEntry {
+  allocations PayrollAllocation[]
+  id String @id @db.Uuid
+  staffId String @map("staff_id") @db.Uuid
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  debtId String? @map("debt_id") @db.Uuid
+  debt StaffDebtEntry? @relation("Recoveries", fields: [debtId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recoveries StaffDebtEntry[] @relation("Recoveries")
+  kind String
+  amount Decimal @db.Decimal(14,2)
+  day DateTime @db.Date
+  period String?
+  months Int?
+  reference String @unique
+  digest String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  @@unique([debtId, period])
+  @@index([staffId, day])
+  @@map("staff_debt_entries")
+}
+
+model PayrollDraft {
+  events PayrollEvent[]
+  allocations PayrollAllocation[]
+  id String @id @db.Uuid
+  staffId String @map("staff_id") @db.Uuid
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  period String
+  revision Int
+  digest String
+  snapshot Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  @@unique([staffId,period,revision])
+  @@map("payroll_drafts")
+}
+
+model PayrollEvent {
+  id String @id @db.Uuid
+  draftId String @map("draft_id") @db.Uuid
+  draft PayrollDraft @relation(fields: [draftId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind String
+  reference String? @unique
+  reason String?
+  digest String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  @@unique([draftId,kind])
+  @@map("payroll_events")
+}
+
+model PayrollAllocation {
+  draftId String @map("draft_id") @db.Uuid
+  draft PayrollDraft @relation(fields: [draftId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  debtId String @map("debt_id") @db.Uuid
+  debt StaffDebtEntry @relation(fields: [debtId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  amount Decimal @db.Decimal(14,2)
+  day DateTime @db.Date
+  @@id([draftId,debtId])
+  @@index([debtId])
+  @@map("payroll_allocations")
+}
+
+model SalaryTerm {
+  id String @id @db.Uuid
+  staffId String @map("staff_id") @db.Uuid
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  period String
+  revision Int
+  basic Decimal @db.Decimal(14,2)
+  allowances Decimal @db.Decimal(14,2)
+  digest String
+  @@unique([staffId,period,revision])
+  @@map("salary_terms")
+}
+
+model ExpenseRejection {
+  expenseId String @id @map("expense_id") @db.Uuid
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorId String @map("actor_id") @db.Uuid
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reason String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  @@map("expense_rejections")
+}
+
+model MessagingSettings {
+  id Int @id @default(1)
+  enabled Boolean @default(false)
+  revision Int @default(0)
+  templates Json @default("{}")
+  @@map("messaging_settings")
+}
+
+model AppointmentMessage {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appointmentId String @map("appointment_id") @db.Uuid
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  version Int
+  consent Int
+  channel String
+  kind String
+  status String @default("PENDING")
+  attempts Int @default(0)
+  startsAt DateTime @map("starts_at") @db.Timestamptz(3)
+  due DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+  preview String?
+  @@unique([appointmentId,version,kind])
+  @@index([status,due])
+  @@map("appointment_messages")
 }

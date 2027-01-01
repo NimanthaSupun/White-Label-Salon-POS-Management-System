@@ -1,3 +1,4 @@
+import { salesReport, reportRange } from '../src/modules/finance/sales-report';
 import { dashboard, period } from '../src/modules/finance/dashboard';
 import { Prisma } from '../src/generated/prisma/client';
 import { CommissionsController } from '../src/modules/commissions/commissions.controller';
@@ -1670,6 +1671,11 @@ describe('Discounted draft transactions', () => {
     const baseline = await overview();
     async function verifyOverview(net: string, tax: string, earned: string) {
       const current = await overview();
+      const report = await db.$transaction((tx) =>
+        salesReport(tx, reportRange({})),
+      );
+      expect(report.sales).toEqual(current.sales);
+      expect(report.difference).toBe('0.00');
       const change = (after: string, before: string) =>
         new Prisma.Decimal(after).minus(before).toFixed(2);
       expect(change(current.sales.net, baseline.sales.net)).toBe(net);

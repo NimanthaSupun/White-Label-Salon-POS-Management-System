@@ -10,6 +10,7 @@ export async function save(
   op:
     | "category"
     | "draft"
+    | "reject"
     | "post"
     | "reverse"
     | "receipt"
@@ -42,7 +43,7 @@ export async function save(
       requestId,
       ...(id && op !== "movements" ? { revision } : {}),
       ...(op === "category" && id ? { active: data.has("active") } : {}),
-      ...(["post", "reverse", "close"].includes(op)
+      ...(["post", "reject", "reverse", "close"].includes(op)
         ? { confirmed: data.has("confirmed") }
         : {}),
       ...(op === "post" ? { allowDuplicate: data.has("allowDuplicate") } : {}),
@@ -74,6 +75,10 @@ export async function save(
       body.set("receipt", file);
       break;
     }
+    case "reject":
+      endpoint = `expenses/${id}/reject`;
+      body = json("reason");
+      break;
     case "post":
     case "reverse":
       endpoint = `expenses/${id}/${op}`;

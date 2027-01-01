@@ -22,6 +22,7 @@ export type Expense = {
   id: string;
   revision: number;
   status: string;
+  rejection: { reason: string } | null;
   method: string;
   paidOn: string;
   amount: string;
@@ -85,7 +86,7 @@ export function Categories({ categories }: { categories: Category[] }) {
     </section>
   );
 }
-function Selects({
+export function Selects({
   categories,
   filter,
   item,
@@ -142,7 +143,8 @@ export function Expenses({
   return (
     <section className="workspace-panel workspace-editor">
       <div className="fin-row">
-        <h2>Paid expenses</h2>
+        <h2>Expenses</h2>
+        <Link href={base + "&status=PENDING"}>Pending staff expenses</Link>
         <Link href={base + "&id=new"}>New expense</Link>
       </div>
       <form className="fin-row">
@@ -158,6 +160,8 @@ export function Expenses({
           Status
           <select name="status" defaultValue={params.get("status") ?? ""}>
             <option value="">All statuses</option>
+            <option value="PENDING">Pending approval</option>
+            <option value="REJECTED">Rejected</option>
             <option value="DRAFT">Draft</option>
             <option value="POSTED">Posted</option>
             <option value="REVERSED">Reversed</option>
@@ -193,6 +197,7 @@ export function Detail({
   categories: Category[];
   duplicate: boolean;
 }) {
+  const pending = e?.status === "PENDING";
   const draft = !e || e.status === "DRAFT";
   return (
     <>
@@ -272,7 +277,19 @@ export function Detail({
               </button>
             </form>
           )}
-          {e.reversal ? (
+          {pending && (
+            <details>
+              <summary>Reject submission</summary>
+              <form className="workspace-editor" action={action("reject", e)}>
+                <Reason />
+                <Confirm title="Share this reason with the submitter and close the request." />
+                <button className="workspace-primary">Reject expense</button>
+              </form>
+            </details>
+          )}
+          {e.rejection ? (
+            <p>Rejected · {e.rejection.reason}</p>
+          ) : e.reversal ? (
             <p>
               Reversed {time(e.reversal.createdAt)} by {e.reversal.actor.email}{" "}
               · {e.reversal.reason}{" "}
@@ -281,12 +298,12 @@ export function Detail({
           ) : (
             <form
               className="workspace-editor"
-              action={action(draft ? "post" : "reverse", e)}
+              action={action(draft || pending ? "post" : "reverse", e)}
             >
-              {!draft && <Reason />}
+              {!draft && !pending && <Reason />}
               {e.method === "CASH" && (
                 <label className="workspace-field">
-                  {draft ? "Cash paid from" : "Cash returned to"}
+                  {draft || pending ? "Cash paid from" : "Cash returned to"}
                   <select required name="source" defaultValue="">
                     <option value="">Choose cash location</option>
                     <option value="DRAWER">Open drawer (today only)</option>
@@ -297,7 +314,7 @@ export function Detail({
                   </select>
                 </label>
               )}
-              {draft && duplicate && (
+              {(draft || pending) && duplicate && (
                 <label>
                   <input type="checkbox" required name="allowDuplicate" /> I
                   checked the matching reference and this is a separate expense.
@@ -305,13 +322,19 @@ export function Detail({
               )}
               <Confirm
                 title={
-                  draft
-                    ? "I paid the saved amount. Posting locks this record."
-                    : "Reverse the full amount today. This cannot be undone."
+                  pending
+                    ? "I verified this expense and its payment source. Approval posts it once."
+                    : draft
+                      ? "I paid the saved amount. Posting locks this record."
+                      : "Reverse the full amount today. This cannot be undone."
                 }
               />
               <button className="workspace-primary">
-                {draft ? "Post saved expense" : "Reverse expense"}
+                {pending
+                  ? "Approve and post"
+                  : draft
+                    ? "Post saved expense"
+                    : "Reverse expense"}
               </button>
             </form>
           )}
