@@ -34,6 +34,7 @@ type Income = {
   };
 };
 type Report = Income & {
+  cutoff: string;
   exceptions: number;
   page: number;
   hasNext: boolean;
@@ -63,8 +64,13 @@ function Earnings({
   staffId: string;
 }) {
   const report = "items" in data ? data : null;
-  const link = (page: number) =>
-    `${path}?${new URLSearchParams({ from: data.from, to: data.to, ...(staffId ? { staffId } : {}), page: String(page) })}`;
+  const filters = new URLSearchParams({
+    from: data.from,
+    to: data.to,
+    ...(staffId ? { staffId } : {}),
+    ...(report ? { cutoff: report.cutoff } : {}),
+  });
+  const link = (page: number) => path + "?" + filters + "&page=" + page;
   return (
     <>
       <form className="commission-filters" method="get" action={path}>
@@ -116,6 +122,24 @@ function Earnings({
       {report && (
         <section className="workspace-panel workspace-editor">
           <h2>Commission history</h2>
+          <p>
+            Through {time.format(new Date(report.cutoff))} · Downloads include
+            all matching pages up to 2,000 entries. Select Show earnings to
+            refresh.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {(["pdf", "xlsx"] as const).map((format) => (
+              <form
+                key={format}
+                method="post"
+                action={path + "/export?" + filters + "&format=" + format}
+              >
+                <button className="workspace-primary">
+                  Download {format === "pdf" ? "PDF" : "Excel"}
+                </button>
+              </form>
+            ))}
+          </div>
           {report.exceptions > 0 && (
             <p className="workspace-notice">
               {report.exceptions} sale lines earned no commission because a
@@ -201,7 +225,7 @@ export default async function Commissions({
       : null;
   const params = new URLSearchParams();
   for (const key of owner
-    ? ["from", "to", "staffId", "page"]
+    ? ["from", "to", "staffId", "page", "cutoff"]
     : ["from", "to"]) {
     const value = query[key];
     if (value && typeof value === "string") params.set(key, value);

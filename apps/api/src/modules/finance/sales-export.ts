@@ -50,7 +50,7 @@ function localTime(d: string) {
   return new Date(d.replace(' ', 'T') + 'Z');
 }
 const numberFormat = '#,##0.00;[Red](#,##0.00);0.00';
-function decimal(value: string) {
+export function decimal(value: string) {
   // Excel only retains 15 significant digits. Keep larger totals exact.
   return value.replace(/[^0-9]/g, '').replace(/^0+/, '').length > 15
     ? value

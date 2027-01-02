@@ -1,5 +1,7 @@
 import {
   Controller,
+  StreamableFile,
+  BadRequestException,
   Get,
   Post,
   Body,
@@ -9,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { RequireCapability } from '../../auth/access';
 import { authenticatedSession, type AuthRequest } from '../../auth/auth.guard';
-import { readPeriod, readRule } from './commissions.dto';
+import { readReportPeriod, readPeriod, readRule } from './commissions.dto';
 import { CommissionsService } from './commissions.service';
 
 @Controller()
@@ -34,7 +36,29 @@ export class CommissionsController {
   @RequireCapability('commissions:manage')
   @Header('Cache-Control', 'no-store')
   report(@Query() query: unknown) {
-    return this.commissions.report(readPeriod(query));
+    return this.commissions.report(readReportPeriod(query));
+  }
+  @Post('commissions/report/export')
+  @RequireCapability('commissions:manage')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async download(
+    @Query() query: Record<string, unknown>,
+    @Req() request: AuthRequest,
+  ) {
+    const { format, ...filters } = query;
+    if ((format !== 'pdf' && format !== 'xlsx') || 'page' in filters)
+      throw new BadRequestException('Invalid commission export');
+    const { file, type, name } = await this.commissions.download(
+      readReportPeriod(filters),
+      format,
+      authenticatedSession(request).user.id,
+    );
+    return new StreamableFile(file, {
+      type,
+      disposition: 'attachment; filename="' + name + '"',
+      length: file.length,
+    });
   }
   @Get('me/commissions')
   @RequireCapability('commissions:own')

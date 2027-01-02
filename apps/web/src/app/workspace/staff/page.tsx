@@ -44,6 +44,9 @@ export default async function StaffDirectory({
           <h1>Staff directory</h1>
           <p>Manage your team’s profiles and booking eligibility.</p>
         </div>
+        <Link className="staff-link" href={staffPath + "/grades"}>
+          Staff grades
+        </Link>
         <Link href={`${staffPath}/new`} className="workspace-primary">
           Add staff
         </Link>
@@ -124,7 +127,10 @@ export default async function StaffDirectory({
                     <Link href={`${staffPath}/${profile.id}`}>
                       <span className="staff-identity">
                         <strong>{profile.displayName}</strong>
-                        <span>{profile.employeeCode}</span>
+                        <span>
+                          {profile.employeeCode}
+                          {profile.grade ? " · " + profile.grade.name : ""}
+                        </span>
                       </span>
                       {status === "active" && (
                         <span className="staff-bookings">

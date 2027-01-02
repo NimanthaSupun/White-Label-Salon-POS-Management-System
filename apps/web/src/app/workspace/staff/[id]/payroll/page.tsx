@@ -1,3 +1,4 @@
+import { DocumentLink } from "@/features/document-link";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -201,10 +202,13 @@ function Actions({
     );
   if (draft.status === "PAID")
     return (
-      <p>
-        Payment recorded ·{" "}
-        {draft.events.find((e) => e.kind === "PAID")?.reference}
-      </p>
+      <>
+        <DocumentLink kind="payslip" id={draft.id} />
+        <p>
+          Payment recorded ·{" "}
+          {draft.events.find((e) => e.kind === "PAID")?.reference}
+        </p>
+      </>
     );
   if (draft.status === "DRAFT")
     return draft.snapshot.sources.some((d) => d.alreadyRecorded) ? (

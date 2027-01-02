@@ -36,7 +36,7 @@ export function readFields(input: unknown, allowed: readonly string[]) {
   return input as Record<string, unknown>;
 }
 
-function readText(value: unknown, max: number, label: string): string {
+export function readText(value: unknown, max: number, label: string): string {
   if (
     typeof value !== 'string' ||
     controls.test(value) ||

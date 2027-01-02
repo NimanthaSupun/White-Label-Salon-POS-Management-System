@@ -10,6 +10,7 @@ import type { parseStaffQuery, StaffFields } from './staff.dto';
 
 const pageSize = 20;
 const summarySelect = {
+  grade: { select: { id: true, name: true } },
   id: true,
   employeeCode: true,
   displayName: true,

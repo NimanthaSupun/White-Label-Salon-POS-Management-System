@@ -36,6 +36,7 @@ export type StaffSummary = Pick<
   "displayName" | "employeeCode" | "canTakeBookings"
 > & {
   id: string;
+  grade: { id: string; name: string } | null;
   archivedAt: string | null;
 };
 

@@ -50,6 +50,7 @@ export async function readSessionRequest(): Promise<SessionRequest> {
 export async function sessionApiRequest(
   path:
     | "auth/login"
+    | `documents/${"receipt" | "payslip"}/${"open" | "manage"}`
     | "auth/me"
     | "auth/logout"
     | "admin/settings"
@@ -74,7 +75,10 @@ export async function sessionApiRequest(
     | `cash-sessions?${string}`
     | `cash-sessions/${string}`
     | "commissions/rules"
+    | "commissions/grades"
+    | `commissions/grades/${string}`
     | `commissions/report?${string}`
+    | `commissions/report/export?${string}`
     | `me/commissions?${string}`
     | "admin/tax-policies"
     | "admin/business-hours"
@@ -143,7 +147,12 @@ export async function sessionApiRequest(
       body,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(path.startsWith("reports/") ? 30000 : 5000),
+      signal: AbortSignal.timeout(
+        path.startsWith("reports/") ||
+          path.startsWith("commissions/report/export?")
+          ? 30000
+          : 5000,
+      ),
     });
   } catch {
     return null;

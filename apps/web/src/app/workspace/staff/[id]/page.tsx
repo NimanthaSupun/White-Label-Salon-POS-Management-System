@@ -1,3 +1,4 @@
+import { StaffGrade, type Grade } from "@/features/staff/grades";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -39,7 +40,8 @@ export default async function StaffDetails({
   if (!staffIdPattern.test(id)) notFound();
   const path = `${staffPath}/${id}` as const;
   if (!access) return <WorkspaceUnavailable path={path} />;
-  const [result, serviceAssignments, workingHours] = await Promise.all([
+  const [grades, result, serviceAssignments, workingHours] = await Promise.all([
+    readStaff<Grade[]>("commissions/grades", access.request),
     readStaff<StaffProfile>(`staff/${id}`, access.request),
     readStaff<StaffServiceAssignments>(`staff/${id}/services`, access.request),
     readStaff<StaffHours>(`staff/${id}/schedule`, access.request),
@@ -109,6 +111,11 @@ export default async function StaffDetails({
           ) : (
             <StaffForm key={profile.revision} profile={profile} />
           )}
+          <StaffGrade
+            profile={profile}
+            grades={grades.status === "ready" ? grades.data : undefined}
+            result={query.gradeResult}
+          />
           <StaffAssignmentsPanel
             staffId={profile.id}
             archived={Boolean(profile.archivedAt)}

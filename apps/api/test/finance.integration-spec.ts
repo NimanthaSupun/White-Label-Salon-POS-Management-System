@@ -34,6 +34,7 @@ import { AuthService } from '../src/auth/auth.service';
 import { csrfTokenFor } from '../src/auth/session-token';
 import { PrismaService } from '../src/database/prisma.service';
 import { CheckoutController } from '../src/modules/checkout/checkout.controller';
+import { DocumentLinksController } from '../src/modules/checkout/document-links.controller';
 import { CheckoutService } from '../src/modules/checkout/checkout.service';
 import { SalePostingService } from '../src/modules/checkout/sale-posting.service';
 
@@ -75,6 +76,7 @@ describe('Owner finance', () => {
         FinanceController,
         PersonalDashboardController,
         CheckoutController,
+        DocumentLinksController,
         ReversalController,
       ],
       providers: [
@@ -192,6 +194,10 @@ describe('Owner finance', () => {
     for (role of ['MANAGER', 'RECEPTIONIST', 'STYLIST']) {
       await call('dashboard', 'get').expect(403);
       await call('reports/sales', 'get').expect(403);
+      await call('reports/sales?audit=discounts', 'get').expect(403);
+      await call('reports/sales/export?audit=voids&format=xlsx', 'post').expect(
+        403,
+      );
       await call('reports/sales/export?format=pdf', 'post').expect(403);
     }
     await call('me/dashboard', 'get').expect(403);
@@ -474,6 +480,43 @@ describe('Owner finance', () => {
       confirmed: true,
       payments,
     }).expect(201);
+    await call('reports/sales?audit=unknown', 'get').expect(400);
+    const audit = 'reports/sales?audit=voids';
+    for (const filter of ['', '&method=CASH', '&method=CARD']) {
+      const response = await call(audit + filter, 'get').expect(200);
+      expect(response.body).toMatchObject({
+        count: 1,
+        total: '200.00',
+        items: [
+          {
+            saleId: id,
+            amount: '200.00',
+            actions: [{ reason: 'Wrong sale', actor: 'owner@example.test' }],
+          },
+        ],
+      });
+      expect(response.text).not.toContain('VOID-01');
+    }
+    for (const filter of [
+      '&method=BANK_TRANSFER',
+      '&cutoff=' +
+        encodeURIComponent((report.body as { cutoff: string }).cutoff),
+    ]) {
+      expect(
+        (await call(audit + filter, 'get').expect(200)).body,
+      ).toMatchObject({ count: 0, total: '0.00', items: [] });
+    }
+    const exportUrl = 'reports/sales/export?audit=voids&format=';
+    await call(exportUrl + 'pdf', 'post', false).expect(403);
+    for (const format of ['pdf', 'xlsx'])
+      await call(exportUrl + format, 'post')
+        .expect(201)
+        .expect('Content-Disposition', /attachment.*voids-/);
+    expect(
+      await prisma.client.auditEvent.count({
+        where: { action: 'report.bill_audit_export', actorUserId: owner },
+      }),
+    ).toBe(2);
     expect(
       (
         await call(
@@ -1781,7 +1824,7 @@ describe('Owner finance', () => {
       make(path, {
         receiptId,
         amount,
-        reference: randomUUID(),
+        reference: 'INV-' + receiptId.replaceAll('-', 'X'),
         issuedOn: today,
         dueOn: today,
         confirmed: true,
@@ -2341,6 +2384,43 @@ describe('Owner finance', () => {
     await post(action(replacement), payment).expect(201);
     await post(action(replacement), payment).expect(409);
     await post(action(replacement), reverse).expect(409);
+    const issueSlip = () =>
+      call('documents/payslip/manage', 'post').send({
+        action: 'issue',
+        confirmed: true,
+        id: replacement,
+      });
+    await issueSlip().expect(404);
+    const employee = await prisma.client.user.create({
+      data: {
+        email: 'slip@example.test',
+        passwordHash: 'fixture',
+        role: 'STYLIST',
+      },
+    });
+    await prisma.client.staff.update({
+      where: { id: person.id },
+      data: { userId: employee.id },
+    });
+    const slip = (await issueSlip().expect(201)).body as { token: string };
+    const download = () =>
+      call('documents/payslip/open', 'post').send(
+        slip.token ? { token: slip.token } : {},
+      );
+    await download().expect(404);
+    sessionActor = employee.id;
+    role = 'STYLIST';
+    try {
+      await issueSlip().expect(403);
+      const results = await Promise.all([download(), download()]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 404]);
+      expect(results.find((r) => r.status === 201)?.type).toBe(
+        'application/pdf',
+      );
+    } finally {
+      sessionActor = owner;
+      role = 'OWNER';
+    }
     const totals = await call(
       path + '/contributions?month=' + month,
       'get',
@@ -2809,5 +2889,42 @@ describe('Owner finance', () => {
       revision: 1,
       enabled: false,
     }).expect(201);
+  });
+  it('shares minimal receipts and enforces confirmation, rotation, expiry and revocation', async () => {
+    const { id, revision } = await create();
+    const manage = (action = 'issue', confirmed = true) =>
+      call('documents/receipt/manage', 'post').send({ id, action, confirmed });
+    const issue = async () =>
+      ((await manage().expect(201)).body as { token: string }).token;
+    const open = (secret: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/documents/receipt/open')
+        .set('Origin', origin)
+        .send({ token: secret });
+    await manage().expect(404);
+    await post('sales/' + id + '/post', {
+      revision,
+      payments: [{ method: 'CASH', amount: '200', cashTendered: '200' }],
+    }).expect(200);
+    await manage('issue', false).expect(400);
+    const first = await issue();
+    const secret = await issue();
+    await open(first).expect(404);
+    await open('x'.repeat(43)).expect(404);
+    const r = await open(secret)
+      .expect('Cache-Control', /no-store/)
+      .expect(201);
+    expect(r.body).toMatchObject({ total: '200.00', lines: [{ name: 'Cut' }] });
+    expect(r.text).not.toMatch(/customer|staff|payments|cashier|"id"/i);
+    await manage('revoke').expect(201);
+    await open(secret).expect(404);
+    const expired = await issue();
+    await prisma.client.documentLink.updateMany({
+      where: { resourceId: id },
+      data: { expiresAt: new Date(0) },
+    });
+    await open(expired).expect(404);
+    for (let n = 0; n < 120; n++) await open('wrong');
+    await open('wrong').expect(429);
   });
 });

@@ -420,6 +420,24 @@ with webdriver.Chrome(service=Service(shutil.which("chromedriver")), options=opt
 
     owner = login("owner")
     assert overview()["sales"]["count"] == 0
+    driver.get(web + "/workspace/staff")
+    click("Staff grades")
+    visible("New grade")
+    field("name").send_keys("Senior")
+    field("description").send_keys("Experienced stylist")
+    click("Add grade")
+    visible("Grade saved.")
+    visible("Experienced stylist")
+    driver.get(web + "/workspace/staff/" + staff)
+    visible("Commission grade")
+    Select(field("grade")).select_by_visible_text("Senior")
+    click("Save staff grade")
+    visible("Current grade · Senior")
+    click("Manage grades")
+    visible("Reassign staff before archiving.")
+    click("Service rules")
+    wait.until(lambda d: any(o.text == "Grade · Senior" for o in Select(field("target")).options))
+    print("Grade creation, profile assignment and rule selection verified")
     check_care(owner, client)
     advances = "/customers/" + client["id"] + "/advances"
     driver.get(web + "/workspace/customers/" + client["id"])
@@ -470,6 +488,16 @@ with webdriver.Chrome(service=Service(shutil.which("chromedriver")), options=opt
     click("Post sale")
     visible("Change LKR 100.00")
     visible("Advance applied")
+    click("Share receipt")
+    driver.find_element(By.XPATH, "//label[contains(.,'I verified the recipient')]//input").click()
+    click("Create link")
+    visible("No message sent.")
+    shared = driver.find_element(By.CSS_SELECTOR, 'input[aria-label="Private link"]').get_attribute("value")
+    driver.get(shared)
+    visible("Open document")
+    click("Open document")
+    visible("Total · LKR 2500.00")
+    assert "#" not in driver.current_url
     for width in ["58", "80"]:
         driver.get(cart + "/print?width=" + width)
         visible("Advance applied")
@@ -493,6 +521,14 @@ with webdriver.Chrome(service=Service(shutil.which("chromedriver")), options=opt
     field("reason").send_keys("Fixture cancellation")
     field("confirm").click()
     click("Record void")
+    visible("Total reversed LKR 2,500.00")
+    reversal_url = driver.current_url
+    driver.get(shared)
+    visible("Open document")
+    click("Open document")
+    visible("This link is unavailable")
+    print("Shared receipt verified before and after void")
+    driver.get(reversal_url)
     visible("Total reversed LKR 2,500.00")
     credit = owner.get(api + advances, timeout=5).json()
     assert credit["available"] == "100.00" and [e["kind"] for e in credit["items"]] == ["RESTORED","APPLIED","RECEIVE"]
@@ -594,6 +630,44 @@ with webdriver.Chrome(service=Service(shutil.which("chromedriver")), options=opt
                 assert sorted(float(values[k]) for k in ("G2", "G3")) == [-1000, 1000]
                 assert sorted(float(values[k]) for k in ("F2", "F3")) == [-2500, 2500]
     print("Owner sales report and both downloads reconciled")
+    click("Voided bills")
+    visible("Full voids by correction date")
+    visible("Fixture cancellation")
+    visible("Voided 2,500.00")
+    for fmt in ("pdf", "xlsx"):
+        endpoint = driver.find_element(By.CSS_SELECTOR, f'form[action*="format={fmt}"]').get_attribute("action")
+        assert "audit=voids" in endpoint and "method=CARD" in endpoint and "cutoff=" in endpoint
+        result = requests.post(endpoint, cookies=owner.cookies, headers={"Origin": web}, timeout=30)
+        result.raise_for_status()
+        if fmt == "pdf" and shutil.which("pdftotext"):
+            content = subprocess.check_output(["pdftotext", "-", "-"], input=result.content)
+            assert b"Fixture cancellation" in content and b"2500.00" in content
+        if fmt == "xlsx":
+            with zipfile.ZipFile(io.BytesIO(result.content)) as workbook:
+                assert b"Fixture cancellation" in workbook.read("xl/sharedStrings.xml")
+                sheet = ET.fromstring(workbook.read("xl/worksheets/sheet2.xml"))
+                assert len(sheet.findall(".//{*}row")) == 2
+    click("Discounted bills")
+    visible("Discounts by original posting date")
+    visible("No matching bills on this page.")
+    driver.get(web + "/workspace/reports/sales?audit=voids&from=2025-01-01&to=2025-01-02")
+    visible("No matching bills on this page.")
+    assert field("to").get_attribute("value") == "2025-01-02"
+    print("Owner bill audits and exports verified")
+    driver.get(web + "/workspace/commissions")
+    visible("Commission history")
+    for fmt in ("pdf", "xlsx"):
+        endpoint = driver.find_element(By.CSS_SELECTOR, f'form[action*="format={fmt}"]').get_attribute("action")
+        assert "cutoff=" in endpoint
+        result = requests.post(endpoint, cookies=owner.cookies, headers={"Origin": web}, timeout=30)
+        result.raise_for_status()
+        if fmt == "pdf" and shutil.which("pdftotext"):
+            content = subprocess.check_output(["pdftotext", "-", "-"], input=result.content)
+            assert b"QA Cut" in content and b"QA Bea" in content
+        if fmt == "xlsx":
+            with zipfile.ZipFile(io.BytesIO(result.content)) as workbook:
+                assert b"QA Bea" in workbook.read("xl/sharedStrings.xml")
+    print("Commission downloads verified")
     check_packages(owner, client["id"])
     check_rewards(owner, client["id"])
     driver.get(web + "/workspace/staff/" + staff)

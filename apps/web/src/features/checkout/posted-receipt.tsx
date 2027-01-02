@@ -1,3 +1,4 @@
+import { DocumentLink } from "@/features/document-link";
 import { TaxBreakdown } from "@/features/checkout/tax-breakdown";
 import { ReceiptLineDiscounts, ReceiptDiscounts } from "./receipt-discounts";
 import Link from "next/link";
@@ -44,6 +45,7 @@ export function PostedReceipt({ sale }: { sale: CheckoutDraft }) {
           Print receipt
         </Link>
       </div>
+      <DocumentLink kind="receipt" id={sale.id} />
       <div className="checkout-layout">
         <section
           className="workspace-panel workspace-editor checkout-cart catalog-editor"

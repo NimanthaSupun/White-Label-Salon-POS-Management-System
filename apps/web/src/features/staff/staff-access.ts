@@ -18,7 +18,7 @@ export async function staffAccess() {
 }
 
 export async function readStaff<T>(
-  path: `staff?${string}` | `staff/${string}`,
+  path: "commissions/grades" | `staff?${string}` | `staff/${string}`,
   request: Awaited<ReturnType<typeof readSessionRequest>>,
 ) {
   const response = await sessionApiRequest(path, request);

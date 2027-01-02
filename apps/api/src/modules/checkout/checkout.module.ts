@@ -9,6 +9,7 @@ import { CheckoutDiscountController } from './checkout-discount.controller';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../database/prisma.module';
 import { CheckoutController } from './checkout.controller';
+import { DocumentLinksController } from './document-links.controller';
 import { CheckoutService } from './checkout.service';
 import { SalePostingService } from './sale-posting.service';
 
@@ -21,6 +22,7 @@ import { SalePostingService } from './sale-posting.service';
     TaxController,
     ReversalController,
     CheckoutController,
+    DocumentLinksController,
     ...(discountEntryEnabled ? [CheckoutDiscountController] : []),
   ],
   providers: [ReversalService, CheckoutService, SalePostingService],

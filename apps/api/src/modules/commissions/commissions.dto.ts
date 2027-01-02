@@ -93,3 +93,33 @@ export function readPeriod(input: unknown, own = false) {
     occurredAt: { gte: salonInstant(from, 0), lt: salonInstant(to, 1440) },
   };
 }
+
+export function readReportPeriod(input: unknown) {
+  const { cutoff, ...query } = fields(input, [
+    'from',
+    'to',
+    'staffId',
+    'page',
+    'cutoff',
+  ]);
+  const period = readPeriod(query);
+  const now = new Date();
+  const at =
+    cutoff === undefined
+      ? now
+      : new Date(typeof cutoff === 'string' ? cutoff : NaN);
+  if (
+    !Number.isFinite(+at) ||
+    at > now ||
+    (cutoff !== undefined && at.toISOString() !== cutoff)
+  )
+    invalid();
+  return {
+    ...period,
+    cutoff: at,
+    occurredAt: {
+      ...period.occurredAt,
+      lt: new Date(Math.min(+period.occurredAt.lt, +at + 1)),
+    },
+  };
+}

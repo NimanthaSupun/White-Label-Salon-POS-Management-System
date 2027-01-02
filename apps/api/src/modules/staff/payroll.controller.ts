@@ -203,6 +203,18 @@ async function salaryDefaults(
   const { basic, allowances } = (prior.snapshot as unknown as Summary).inputs;
   return { month: prior.period, basic, allowances };
 }
+export function paidPayslip(row: {
+  snapshot: Prisma.JsonValue;
+  period: string;
+  revision: number;
+}) {
+  return pdf(
+    row.snapshot as unknown as Summary,
+    row.period,
+    row.revision,
+    'PAID',
+  );
+}
 async function pdf(
   value: Summary,
   month: string,

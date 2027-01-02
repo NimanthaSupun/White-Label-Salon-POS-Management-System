@@ -1,3 +1,5 @@
+import { billAudit, auditFilters } from './bill-audit';
+import { auditPdf, auditSpreadsheet } from './bill-audit-export';
 import { profit } from './profit';
 import { profitSheet, profitPdf } from './profit-export';
 import { exportLimit, spreadsheet, pdf, mime } from './sales-export';
@@ -670,6 +672,37 @@ export class FinanceService {
     const { format, ...filters } = query;
     if ((format !== 'xlsx' && format !== 'pdf') || 'page' in filters)
       dto.invalid();
+    if ('audit' in filters) {
+      const audit = await this.readBillAudit(filters, exportLimit);
+      if (audit.hasNext)
+        throw new PayloadTooLargeException('Narrow the report dates');
+      const file =
+        format === 'pdf'
+          ? await auditPdf(audit)
+          : await auditSpreadsheet(audit);
+      await this.prisma.client.auditEvent.create({
+        data: {
+          action: 'report.bill_audit_export',
+          actorUserId,
+          targetType: 'BillAudit',
+          targetId: randomUUID(),
+          changes: {
+            audit: audit.audit,
+            format,
+            from: audit.from,
+            to: audit.to,
+            cutoff: audit.cutoff.toISOString(),
+            method: audit.method,
+            rows: audit.count,
+          },
+        },
+      });
+      return {
+        file,
+        type: mime[format],
+        name: audit.audit + '-' + audit.from + '-' + audit.to + '.' + format,
+      };
+    }
     const range = reportRange(filters);
     const report = await this.prisma.client.$transaction(
       (tx) => salesReport(tx, range, exportLimit),
@@ -701,7 +734,15 @@ export class FinanceService {
       name: 'sales-' + report.from + '-' + report.to + '.' + format,
     };
   }
+  private readBillAudit(query: Record<string, unknown>, limit = 20) {
+    const range = auditFilters(query);
+    return this.prisma.client.$transaction(
+      (tx) => billAudit(tx, range, limit),
+      isolation,
+    );
+  }
   salesReport(query: Record<string, unknown>) {
+    if ('audit' in query) return this.readBillAudit(query);
     const range = reportRange(query);
     return this.prisma.client.$transaction(
       (tx) => salesReport(tx, range),

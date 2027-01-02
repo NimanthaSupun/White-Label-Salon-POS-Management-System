@@ -7,6 +7,7 @@ https://tsveti.dev/
 node_modules/
 .next/
 dist/
+.watch-dist/
 coverage/
 .env
 .env.*

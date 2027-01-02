@@ -1,3 +1,8 @@
+import { GradesController } from '../src/modules/commissions/grades.controller';
+import { readReportPeriod } from '../src/modules/commissions/commissions.dto';
+import ExcelJS from 'exceljs';
+import { billAudit, auditFilters } from '../src/modules/finance/bill-audit';
+import { auditSpreadsheet } from '../src/modules/finance/bill-audit-export';
 import { salesReport, reportRange } from '../src/modules/finance/sales-report';
 import { dashboard, period } from '../src/modules/finance/dashboard';
 import { Prisma } from '../src/generated/prisma/client';
@@ -58,6 +63,7 @@ describe('Discounted draft transactions', () => {
       controllers: [
         CustomersController,
         CommissionsController,
+        GradesController,
         CheckoutController,
         TaxController,
         ReversalController,
@@ -644,6 +650,26 @@ describe('Discounted draft transactions', () => {
       })
       .expect(200);
     const posted = await checkout.get(id);
+    const audit = await db.$transaction((tx) =>
+      billAudit(tx, auditFilters({ audit: 'discounts', method: 'CARD' })),
+    );
+    const index = audit.items.findIndex((row) => row.saleId === id);
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(audit.items[index]).toMatchObject({
+      bill: '162.00',
+      amount: '38.00',
+      actions: [
+        { scope: 'Item · Cut', reason: 'Seasonal offer', amount: '20.00' },
+        { scope: 'Whole bill', reason: 'Seasonal offer', amount: '18.00' },
+      ],
+    });
+    expect(JSON.stringify(audit)).not.toContain('TERM-987');
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(
+      Uint8Array.from(await auditSpreadsheet(audit)).buffer,
+    );
+    expect(workbook.worksheets[1].getCell('F' + (index + 2)).value).toBe(38);
+    expect(workbook.worksheets[2].getCell('E2').value).toBe('Seasonal offer');
     const counts = () =>
       Promise.all([
         db.payment.count(),
@@ -1358,9 +1384,19 @@ describe('Discounted draft transactions', () => {
     const db = prisma.client;
     const path = 'commissions/rules';
     for (role of ['MANAGER', 'RECEPTIONIST', 'STYLIST']) {
+      await commissions('commissions/grades').expect(403);
+      await commissions('commissions/grades', 'post')
+        .send({ name: 'Senior' })
+        .expect(403);
+      await commissions('commissions/grades/assign/' + staff, 'post')
+        .send({ gradeId: null })
+        .expect(403);
       await commissions(path).expect(403);
       await commissions(path, 'post').send({}).expect(403);
       await commissions('commissions/report').expect(403);
+      await commissions('commissions/report/export?format=pdf', 'post').expect(
+        403,
+      );
     }
     role = 'OWNER';
     await commissions('me/commissions').expect(403);
@@ -1409,13 +1445,77 @@ describe('Discounted draft transactions', () => {
     await earn('0.00', 'NO_RULE');
     await publish('DEFAULT', '5');
     await earn('10.00');
-    const grade = await db.staffGrade.create({ data: { name: 'Senior' } });
-    await db.staff.update({
-      where: { id: staff },
-      data: { gradeId: grade.id },
+    const grades = 'commissions/grades';
+    const saveGrade = (suffix: string, data: object) =>
+      commissions(grades + suffix, 'post').send(data);
+    await commissions(grades, 'post', false)
+      .send({ name: 'Senior' })
+      .expect(403);
+    await saveGrade('', { name: ' ' }).expect(400);
+    const { id: gradeId } = (
+      await saveGrade('', { name: ' Senior ' }).expect(201)
+    ).body as { id: string };
+    await saveGrade('', { name: 'senior' }).expect(409);
+    const getGrade = async () =>
+      (
+        (await commissions(grades).expect(200)).body as {
+          revision: string;
+          members: number;
+          archived: boolean;
+          name: string;
+        }[]
+      )[0];
+    const grade = await getGrade();
+    const update = (action: string, revision: string) =>
+      saveGrade('/' + gradeId + '/' + action, { revision });
+    await saveGrade('/' + gradeId + '/edit', {
+      revision: grade.revision,
+      name: 'Senior',
+      description: 'Team lead',
+    }).expect(201);
+    await update('archive', grade.revision).expect(409);
+    const current = await getGrade();
+    const staffRevision = async () =>
+      (
+        await db.staff.findUniqueOrThrow({ where: { id: staff } })
+      ).updatedAt.toISOString();
+    const assign = (revision: string, gradeRevision: string) =>
+      saveGrade('/assign/' + staff, { revision, gradeId, gradeRevision });
+    const initial = await staffRevision();
+    await assign(initial, grade.revision).expect(409);
+    await assign(initial, current.revision).expect(201);
+    await assign(initial, current.revision).expect(409);
+    expect((await getGrade()).members).toBe(1);
+    await update('archive', current.revision).expect(409);
+    await publish('GRADE:' + gradeId, '10');
+    const earned = await earn('20.00');
+    await saveGrade('/assign/' + staff, {
+      revision: await staffRevision(),
+      gradeId: null,
+    }).expect(201);
+    await update('archive', current.revision).expect(201);
+    const archived = await getGrade();
+    expect(archived.archived).toBe(true);
+    await assign(await staffRevision(), archived.revision).expect(409);
+    const choices = (await commissions(path)).body as {
+      options: { SERVICE: { target: string }[]; RETAIL: { target: string }[] };
+    };
+    for (const options of [choices.options.SERVICE, choices.options.RETAIL])
+      expect(options.map((o) => o.target)).not.toContain('GRADE:' + gradeId);
+    await update('restore', archived.revision).expect(201);
+    await assign(await staffRevision(), (await getGrade()).revision).expect(
+      201,
+    );
+    const retained = await db.commissionEntry.findUniqueOrThrow({
+      where: { id: earned.id },
     });
-    await publish('GRADE:' + grade.id, '10');
-    await earn('20.00');
+    expect(retained.gradeId).toBe(gradeId);
+    expect(retained.amount.toFixed(2)).toBe('20.00');
+    expect(
+      await db.auditEvent.count({
+        where: { action: 'staff.grade_assigned', targetId: staff },
+      }),
+    ).toBe(3);
     const cut = await db.service.findUniqueOrThrow({ where: { id: service } });
     await publish('CATEGORY:' + cut.categoryId, '12');
     await earn('24.00');
@@ -1483,6 +1583,39 @@ describe('Discounted draft transactions', () => {
       earnings: { net: '15.00' },
       items: [{ item: 'Cut', staffName: 'Second', amount: '15.00' }],
     });
+    const cutoff = (report.body as { cutoff: string }).cutoff;
+    const exportUrl =
+      'commissions/report/export?staffId=' +
+      second.id +
+      '&cutoff=' +
+      encodeURIComponent(cutoff) +
+      '&format=';
+    await commissions(exportUrl + 'xlsx', 'post', false).expect(403);
+    await commissions(exportUrl + 'csv', 'post').expect(400);
+    await commissions(exportUrl + 'pdf&page=2', 'post').expect(400);
+    await commissions('commissions/report?cutoff=invalid').expect(400);
+    await commissions(exportUrl + 'pdf', 'post')
+      .expect(201)
+      .expect('Content-Type', /pdf/)
+      .expect('Cache-Control', /no-store/);
+    const workbook = await app
+      .get(CommissionsService)
+      .download(
+        readReportPeriod({ staffId: second.id, cutoff }),
+        'xlsx',
+        owner,
+      );
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(Uint8Array.from(workbook.file).buffer);
+    expect(book.worksheets[0].getCell('B9').value).toBe(15);
+    expect(book.worksheets[1].rowCount).toBe(2);
+    expect(book.worksheets[1].getCell('D2').value).toBe('Second');
+    expect(book.worksheets[1].getCell('J2').value).toBe(15);
+    expect(
+      await db.auditEvent.count({
+        where: { action: 'report.commissions_export' },
+      }),
+    ).toBe(2);
     const entry = await db.commissionEntry.findUniqueOrThrow({
       where: { lineId: line.requestId },
     });
@@ -1832,5 +1965,41 @@ describe('Discounted draft transactions', () => {
       .send({ ...offer, revision: before.revision })
       .expect(503);
     expect(await checkout.get(id)).toEqual(before);
+  });
+
+  it('serializes grade retirement against concurrent employee assignment', async () => {
+    role = 'OWNER';
+    const db = prisma.client;
+    const person = await db.staff.create({
+      data: { displayName: 'Trainee', employeeCode: 'GRADE-RACE' },
+    });
+    const grade = await db.staffGrade.create({ data: { name: 'Training' } });
+    const path = 'commissions/grades/';
+    const revision = grade.updatedAt.toISOString();
+    const [assign, archive] = await Promise.all([
+      commissions(path + 'assign/' + person.id, 'post').send({
+        gradeId: grade.id,
+        gradeRevision: revision,
+        revision: person.updatedAt.toISOString(),
+      }),
+      commissions(path + grade.id + '/archive', 'post').send({ revision }),
+    ]);
+    expect([assign.status, archive.status].sort()).toEqual([201, 409]);
+    const current = await db.staff.findUniqueOrThrow({
+      where: { id: person.id },
+    });
+    const final = await db.staffGrade.findUniqueOrThrow({
+      where: { id: grade.id },
+    });
+    expect(current.gradeId).toBe(assign.status === 201 ? grade.id : null);
+    expect(Boolean(final.archivedAt)).toBe(archive.status === 201);
+    expect(
+      await db.auditEvent.count({
+        where: {
+          targetId: { in: [grade.id, person.id] },
+          action: { startsWith: 'staff.grade_' },
+        },
+      }),
+    ).toBe(1);
   });
 });

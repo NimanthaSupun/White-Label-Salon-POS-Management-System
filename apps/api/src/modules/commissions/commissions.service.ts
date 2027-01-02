@@ -1,6 +1,9 @@
-import { createHash } from 'node:crypto';
+import { exportLimit, mime } from '../finance/sales-export';
+import { commissionPdf, commissionSheet } from './commission-export';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
+  PayloadTooLargeException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -11,7 +14,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { salonClock, salonInstant } from '../schedule-clock';
 import { saleNumber } from '../checkout/sale-amounts';
-import type { readPeriod, readRule } from './commissions.dto';
+import type { readReportPeriod, readPeriod, readRule } from './commissions.dto';
 
 type Tx = Prisma.TransactionClient;
 type Period = ReturnType<typeof readPeriod>;
@@ -174,6 +177,8 @@ export class CommissionsService {
           date.getTime() === today.getTime() ? now : salonInstant(date, 0);
         if ((await tx.commissionRule.count()) !== version)
           throw new ConflictException('Rule list changed');
+        if (target.startsWith('GRADE:'))
+          await tx.$queryRaw`SELECT id FROM staff_grades WHERE id=${target.slice(6)}::uuid FOR SHARE`;
         const options = await choices(tx);
         const choice = options[channel as keyof typeof options].find(
           (o) => o.target === target,
@@ -241,7 +246,53 @@ export class CommissionsService {
       return { from, to, earnings };
     }, isolation);
   }
-  report({ from, to, occurredAt, staffId, page }: Period) {
+  async download(
+    period: ReturnType<typeof readReportPeriod>,
+    format: 'pdf' | 'xlsx',
+    actorUserId: string,
+  ) {
+    const report = await this.report(period, exportLimit);
+    if (report.hasNext)
+      throw new PayloadTooLargeException(
+        'Narrow the dates or select a staff member',
+      );
+    const file =
+      format === 'pdf'
+        ? await commissionPdf(report)
+        : await commissionSheet(report);
+    await this.prisma.client.auditEvent.create({
+      data: {
+        actorUserId,
+        action: 'report.commissions_export',
+        targetType: 'CommissionReport',
+        targetId: randomUUID(),
+        changes: {
+          format,
+          from: report.from,
+          to: report.to,
+          staffId: period.staffId ?? null,
+          cutoff: report.cutoff.toISOString(),
+          rows: report.items.length,
+        },
+      },
+    });
+    return {
+      file,
+      type: mime[format],
+      name: 'commissions-' + report.from + '-' + report.to + '.' + format,
+    };
+  }
+  report(
+    {
+      from,
+      to,
+      occurredAt,
+      staffId,
+      page,
+      cutoff,
+    }: ReturnType<typeof readReportPeriod>,
+    limit = 20,
+  ) {
     return this.prisma.client.$transaction(async (tx) => {
       const where = { staffId, occurredAt };
       const summary = await totals(tx, where);
@@ -249,6 +300,11 @@ export class CommissionsService {
         select: { id: true, displayName: true, employeeCode: true },
         orderBy: { displayName: 'asc' },
       });
+      const selected = staffId
+        ? staff.find((person) => person.id === staffId)
+        : null;
+      if (staffId && !selected)
+        throw new BadRequestException('Unknown staff member');
       const source = {
         select: {
           saleId: true,
@@ -260,12 +316,13 @@ export class CommissionsService {
       const entries = await tx.commissionEntry.findMany({
         where,
         orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
-        skip: (page - 1) * 20,
-        take: 21,
+        skip: (page - 1) * limit,
+        take: limit + 1,
         select: {
           id: true,
           occurredAt: true,
           channel: true,
+          staffId: true,
           decision: true,
           quantity: true,
           basis: true,
@@ -287,9 +344,13 @@ export class CommissionsService {
         to,
         page,
         staff,
-        hasNext: entries.length > 20,
+        cutoff,
+        selected: selected
+          ? selected.displayName + ' / ' + selected.employeeCode
+          : 'All staff',
+        hasNext: entries.length > limit,
         items: entries
-          .slice(0, 20)
+          .slice(0, limit)
           .map(({ line, reversalLine, amount, basis, ...entry }) => {
             const l = line ?? reversalLine!.line;
             return {
